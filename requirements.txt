@@ -1,0 +1,29 @@
+# ==============================================================================
+# YouTube Downloader & Audio Extractor - Pinned Dependencies
+# Target Runtime: Python 3.12+ (Windows Desktop x64)
+# Security Standard: OWASP ASVS v4.0.3 (Level 2)
+# ==============================================================================
+
+# Core ASGI Web & API Framework
+fastapi==0.115.11
+uvicorn[standard]==0.34.0
+
+# Schema Validation & Settings Management (Pydantic v2)
+pydantic==2.10.6
+pydantic-settings==2.8.1
+
+# YouTube Media Extraction Engine
+yt-dlp==2025.2.19
+
+# Desktop Native Window Host
+pywebview==5.4
+
+# Realtime WebSocket Communication
+websockets==15.0.1
+
+# HTTP Client for Testing & Internal Network Calls
+httpx==0.28.1
+
+# Automated Testing Framework
+pytest==8.3.5
+pytest-asyncio==0.25.3

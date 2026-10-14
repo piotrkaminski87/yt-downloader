@@ -1,0 +1,313 @@
+"""Security, Path Traversal Defense, and Integrity Verification (OWASP ASVS v4.0.3).
+
+Standards:
+- ASVS V1 & V13: Session / API Token Generation & Constant-Time Verification
+- ASVS V10 & V14: Malicious Code Architecture & Binary Integrity (Anti-Planting/DLL Hijacking)
+- ASVS V12: File and Resources / Strict Path Traversal Prevention
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+import os
+import re
+import secrets
+from pathlib import Path
+from typing import Optional, Sequence
+
+from backend.app.config import get_default_download_roots
+
+logger = logging.getLogger("yt_downloader.security")
+
+# Reserved Windows device names (case-insensitive, with or without extensions)
+WINDOWS_RESERVED_NAMES = frozenset(
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    }
+)
+
+# Characters prohibited in Windows file and directory names
+INVALID_FILENAME_CHARS_REGEX = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+class SecurityError(Exception):
+    """Base exception for all security-related failures."""
+
+
+class PathTraversalError(SecurityError):
+    """Raised when an attempt to escape allowed directory boundaries is detected (ASVS V12)."""
+
+
+class BinaryIntegrityError(SecurityError):
+    """Raised when an executable fails cryptographic hash verification (ASVS V10 & V14)."""
+
+
+class TokenAuthenticationError(SecurityError):
+    """Raised when session token verification fails (ASVS V1 & V13)."""
+
+
+# ==============================================================================
+# Token Authentication (OWASP ASVS V1 & V13)
+# ==============================================================================
+
+def generate_session_token(nbytes: int = 32) -> str:
+    """Generate a cryptographically secure, URL-safe session token.
+
+    Args:
+        nbytes: Number of random bytes (32 bytes = 256 bits of entropy).
+
+    Returns:
+        URL-safe base64-encoded random token string.
+    """
+    return secrets.token_urlsafe(nbytes)
+
+
+def verify_app_token(provided_token: Optional[str], expected_token: str) -> bool:
+    """Validate a caller-supplied token using constant-time comparison.
+
+    Protects against timing attacks on authentication tokens.
+
+    Args:
+        provided_token: The token sent in request headers or handshake.
+        expected_token: The active per-session token generated at startup.
+
+    Returns:
+        True if tokens match exactly; False otherwise.
+    """
+    if not provided_token or not expected_token:
+        return False
+    return secrets.compare_digest(provided_token, expected_token)
+
+
+# ==============================================================================
+# Path Traversal Prevention & Allowlisting (OWASP ASVS V12)
+# ==============================================================================
+
+def sanitize_filename(filename: str, max_length: int = 255) -> str:
+    """Sanitize a filename for local storage to prevent directory traversal and OS collisions.
+
+    Rules enforced:
+    - Strips leading and trailing whitespace, dots, and directory separators.
+    - Replaces invalid Windows characters (<>:"/\\|?*) and control chars with underscores.
+    - Rejects or prefixes Windows reserved device names (e.g. CON, PRN, AUX, NUL).
+    - Truncates base filename to max_length bytes while preserving extension.
+
+    Args:
+        filename: Proposed raw filename.
+        max_length: Maximum allowed filename length (default 255).
+
+    Returns:
+        Safe, sanitized filename string.
+
+    Raises:
+        PathTraversalError: If the filename contains null bytes or resolves to empty.
+    """
+    if "\x00" in filename:
+        raise PathTraversalError("Filename contains prohibited null byte.")
+
+    # Remove directory separators and trim
+    cleaned = filename.replace("\\", "_").replace("/", "_").strip(" .")
+
+    # Replace forbidden Windows characters
+    cleaned = INVALID_FILENAME_CHARS_REGEX.sub("_", cleaned)
+
+    if not cleaned:
+        cleaned = "download"
+
+    # Check for reserved Windows device names
+    base_name = cleaned.split(".")[0].upper()
+    if base_name in WINDOWS_RESERVED_NAMES:
+        cleaned = f"safe_{cleaned}"
+
+    # Enforce maximum length limit while preserving extension
+    if len(cleaned.encode("utf-8")) > max_length:
+        ext = "".join(Path(cleaned).suffixes)
+        stem = cleaned[: max_length - len(ext) - 4]
+        cleaned = f"{stem}{ext}"
+
+    return cleaned
+
+
+def validate_download_directory(
+    target_path: Path | str,
+    allowed_roots: Optional[Sequence[Path | str]] = None,
+) -> Path:
+    """Resolve and validate a target directory against strict allowlisted root directories.
+
+    Guards against:
+    - Path traversal attacks via `../` or `..\\` sequences
+    - Alternate Data Streams (e.g. `path:stream`)
+    - Network/UNC shares (`\\\\host\\share`) leading to NTLM credential leaks
+    - Access to sensitive OS directories (e.g. `C:\\Windows`, `/etc`)
+
+    Args:
+        target_path: The user or request supplied directory path.
+        allowed_roots: Sequence of allowed base paths. Defaults to user's
+                       safe directories (Downloads, Music, Videos, Documents).
+
+    Returns:
+        Canonical absolute Path guaranteed to reside inside an allowed root.
+
+    Raises:
+        PathTraversalError: If the target path violates boundary restrictions or is invalid.
+    """
+    raw_str = str(target_path).strip()
+
+    if not raw_str:
+        raise PathTraversalError("Download directory path cannot be empty.")
+
+    if "\x00" in raw_str:
+        raise PathTraversalError("Path contains prohibited null byte.")
+
+    # Detect UNC network paths on Windows (\\server\share or //server/share)
+    if raw_str.startswith(("\\\\", "//")):
+        raise PathTraversalError("UNC network paths are strictly prohibited to prevent credential leaks.")
+
+    # Check for Alternate Data Streams (colon after the drive letter position)
+    clean_drive_str = raw_str[2:] if len(raw_str) > 2 and raw_str[1] == ":" else raw_str
+    if ":" in clean_drive_str:
+        raise PathTraversalError("Alternate Data Streams (colons in path) are prohibited.")
+
+    target = Path(raw_str)
+
+    # Canonicalize target path (resolves symlinks, relative segments, and case)
+    try:
+        resolved_target = target.resolve(strict=False)
+    except (OSError, RuntimeError) as err:
+        raise PathTraversalError(f"Failed to resolve path: {err}") from err
+
+    # Resolve allowed roots
+    roots_to_check = (
+        [Path(r).resolve() for r in allowed_roots]
+        if allowed_roots is not None
+        else get_default_download_roots()
+    )
+
+    if not roots_to_check:
+        raise PathTraversalError("No allowed download roots configured.")
+
+    # Verify if resolved_target is within at least one allowed root
+    # Note: On Windows, paths are case-insensitive.
+    is_allowed = False
+    for root in roots_to_check:
+        try:
+            # Check relative containment
+            resolved_target.relative_to(root)
+            is_allowed = True
+            break
+        except ValueError:
+            # Also handle Windows case-folding if root was resolved in different case
+            if os.name == "nt":
+                if str(resolved_target).lower().startswith(str(root).lower()):
+                    is_allowed = True
+                    break
+
+    if not is_allowed:
+        logger.warning(
+            "Access denied: Target directory '%s' is not inside allowlisted roots %s",
+            resolved_target,
+            [str(r) for r in roots_to_check],
+        )
+        raise PathTraversalError(
+            f"Access denied: Target directory '{resolved_target}' is outside allowed download locations."
+        )
+
+    return resolved_target
+
+
+# ==============================================================================
+# Binary Integrity Verification (OWASP ASVS V10 & V14)
+# ==============================================================================
+
+def calculate_sha256(file_path: Path | str, chunk_size: int = 65536) -> str:
+    """Calculate the cryptographic SHA-256 hex digest of a file using chunked streaming.
+
+    Args:
+        file_path: Path to the target file.
+        chunk_size: Streaming buffer size in bytes (default 64KB).
+
+    Returns:
+        Lowercase hexadecimal SHA-256 digest string.
+
+    Raises:
+        FileNotFoundError: If the file does not exist.
+        ValueError: If the path does not point to a regular file.
+    """
+    path = Path(file_path).resolve()
+
+    if not path.exists():
+        raise FileNotFoundError(f"File not found: {path}")
+
+    if not path.is_file():
+        raise ValueError(f"Target is not a regular file: {path}")
+
+    hasher = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            chunk = f.read(chunk_size)
+            if not chunk:
+                break
+            hasher.update(chunk)
+
+    return hasher.hexdigest().lower()
+
+
+def verify_binary_integrity(
+    binary_path: Path | str,
+    expected_sha256: str,
+) -> bool:
+    """Verify that an executable binary matches its expected cryptographic SHA-256 checksum.
+
+    Mitigates Binary Planting, DLL Hijacking, and unauthorized executable tampering
+    (OWASP ASVS V10 & V14).
+
+    Args:
+        binary_path: Absolute or relative path to the executable (e.g. bin/ffmpeg.exe).
+        expected_sha256: Pinned hex SHA-256 string to compare against.
+
+    Returns:
+        True if the file exists and the computed hash exactly matches expected_sha256.
+        False otherwise.
+    """
+    clean_expected = expected_sha256.strip().lower()
+    if not clean_expected or len(clean_expected) != 64:
+        logger.error("Invalid expected SHA-256 hash length: %d characters", len(clean_expected))
+        return False
+
+    try:
+        computed_sha256 = calculate_sha256(binary_path)
+    except (FileNotFoundError, ValueError, OSError) as err:
+        logger.error("Binary integrity check failed for '%s': %s", binary_path, err)
+        return False
+
+    matches = secrets.compare_digest(computed_sha256, clean_expected)
+    if not matches:
+        logger.critical(
+            "CRITICAL: Binary integrity mismatch for '%s'! Expected %s, computed %s",
+            binary_path,
+            clean_expected,
+            computed_sha256,
+        )
+    return matches
+
+
+def assert_binary_integrity(
+    binary_path: Path | str,
+    expected_sha256: str,
+) -> None:
+    """Verify binary integrity and raise BinaryIntegrityError if invalid.
+
+    Args:
+        binary_path: Path to the executable binary.
+        expected_sha256: Pinned hex SHA-256 string.
+
+    Raises:
+        BinaryIntegrityError: If the binary is missing, modified, or corrupted.
+    """
+    if not verify_binary_integrity(binary_path, expected_sha256):
+        raise BinaryIntegrityError(
+            f"Binary integrity check failed for '{binary_path}'. File may be compromised or missing."
+        )
