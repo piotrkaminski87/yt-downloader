@@ -19,11 +19,12 @@ import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, cast
 from uuid import uuid4
 
 import psutil
-import yt_dlp
+import yt_dlp  # type: ignore[import-untyped, import-not-found]
+from yt_dlp.utils import DownloadError  # type: ignore[import-untyped, import-not-found]
 
 from backend.app.config import settings
 from backend.app.schemas import (
@@ -376,7 +377,7 @@ class TaskManager:
 
         # 4. Execute download with defensive exception handling (ASVS V7)
         try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            with yt_dlp.YoutubeDL(cast(Any, ydl_opts)) as ydl:  # type: ignore[arg-type]
                 info = ydl.extract_info(request.url, download=True)
                 
                 # Update final metadata if available
@@ -416,7 +417,7 @@ class TaskManager:
             self._cleanup_partial_files(task_id)
             self._mark_cancelled(task_id)
 
-        except yt_dlp.utils.DownloadError as err:
+        except DownloadError as err:
             logger.error("yt-dlp download error for task %s: %s", task_id, err, exc_info=False)
             self._cleanup_partial_files(task_id)
             # Sanitize error message to prevent leaking internal paths or stack traces (ASVS V7)
