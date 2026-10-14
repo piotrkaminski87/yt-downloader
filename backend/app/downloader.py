@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import os
 import shutil
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -20,6 +21,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
+import psutil
 import yt_dlp
 
 from backend.app.config import settings
@@ -35,9 +37,11 @@ from backend.app.schemas import (
 from backend.app.security import (
     BinaryIntegrityError,
     PathTraversalError,
+    StorageAccessError,
     assert_binary_integrity,
     validate_download_directory,
     verify_binary_integrity,
+    verify_sufficient_disk_space,
 )
 from backend.app.ws import ws_manager
 
@@ -292,7 +296,22 @@ class TaskManager:
             self._mark_cancelled(task_id)
             return
 
-        # 1. Transition to DOWNLOADING state
+        # 1. Lower worker CPU priority on Windows to prevent freezing UI
+        if sys.platform == "win32":
+            try:
+                psutil.Process().nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
+            except Exception as exc:
+                logger.debug("Note: Could not set process priority: %s", exc)
+
+        # 2. Verify sufficient disk space before starting (ASVS V12.3)
+        try:
+            verify_sufficient_disk_space(output_dir, min_free_mb=500)
+        except StorageAccessError as err:
+            logger.warning("Task %s storage check failed: %s", task_id, err)
+            self._mark_error(task_id, "Insufficient disk space to perform download (minimum 500 MB required).")
+            return
+
+        # 3. Transition to DOWNLOADING state
         self._update_task_status(task_id, TaskStatus.DOWNLOADING)
 
         # 2. Verify FFmpeg binary integrity if MP3 conversion is selected (ASVS V10 & V14)
@@ -376,6 +395,14 @@ class TaskManager:
             "restrictfilenames": True,   # Restrict filenames to ASCII only, no spaces or special chars
             "windowsfilenames": True,    # Enforce Windows-compatible filename limitations
             "noplaylist": request.noplaylist,
+            # Resiliency & Anti-Rate-Limiting (continuedl, retries, jitter)
+            "continuedl": True,
+            "retries": 3,
+            "fragment_retries": 3,
+            "file_access_retries": 3,
+            "sleep_interval": 1,
+            "max_sleep_interval": 3,
+            "sleep_interval_requests": 1,
             # Progress & Event Hooks
             "progress_hooks": [lambda d: self._progress_hook(task_id, d, cancel_event, request.mode)],
             "postprocessor_hooks": [lambda d: self._postprocessor_hook(task_id, d, cancel_event)],
@@ -388,7 +415,7 @@ class TaskManager:
         if request.mode == DownloadMode.MP3:
             # MP3 Extraction & libmp3lame compression pipeline
             ydl_opts["format"] = "bestaudio/best"
-            ydl_opts["postprocessors"] = [
+            postprocessors: List[Dict[str, Any]] = [
                 {
                     "key": "FFmpegExtractAudio",
                     "preferredcodec": "mp3",
@@ -396,9 +423,32 @@ class TaskManager:
                     "nopostoverwrites": False,
                 }
             ]
-            ydl_opts["postprocessor_args"] = {
-                "ExtractAudio": ["-codec:a", "libmp3lame"]
+            extract_audio_args = ["-codec:a", "libmp3lame"]
+            if request.normalize_audio:
+                # EBU R128 loudness normalization
+                extract_audio_args.extend(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11"])
+
+            postprocessor_args: Dict[str, List[str]] = {
+                "ExtractAudio": extract_audio_args
             }
+
+            # Embed ID3v2 metadata & album cover art
+            if request.embed_metadata:
+                ydl_opts["writethumbnail"] = True
+                postprocessors.append({"key": "FFmpegMetadata", "add_metadata": True, "add_chapters": True})
+                postprocessors.append({"key": "FFmpegThumbnailsConvertor", "format": "jpg"})
+                postprocessors.append({"key": "EmbedThumbnail", "already_have_thumbnail": False})
+
+            # SponsorBlock segment stripping
+            if request.remove_sponsors:
+                postprocessors.append({
+                    "key": "SponsorBlock",
+                    "categories": ["sponsor", "intro", "outro", "selfpromo", "preview", "music_offtopic"],
+                    "when": "pre_process",
+                })
+
+            ydl_opts["postprocessors"] = postprocessors
+            ydl_opts["postprocessor_args"] = postprocessor_args
         else:
             # Video mode with resolution selection
             if request.video_quality == VideoQuality.P720:
@@ -407,6 +457,18 @@ class TaskManager:
                 ydl_opts["format"] = "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"
             else:
                 ydl_opts["format"] = "bestvideo+bestaudio/best"
+
+            video_postprocessors: List[Dict[str, Any]] = []
+            if request.embed_metadata:
+                video_postprocessors.append({"key": "FFmpegMetadata", "add_metadata": True, "add_chapters": True})
+            if request.remove_sponsors:
+                video_postprocessors.append({
+                    "key": "SponsorBlock",
+                    "categories": ["sponsor", "intro", "outro", "selfpromo", "preview", "music_offtopic"],
+                    "when": "pre_process",
+                })
+            if video_postprocessors:
+                ydl_opts["postprocessors"] = video_postprocessors
 
         return ydl_opts
 

@@ -13,6 +13,7 @@ import logging
 import os
 import re
 import secrets
+import shutil
 from pathlib import Path
 from typing import Optional, Sequence
 
@@ -52,6 +53,10 @@ class BinaryIntegrityError(SecurityError):
 
 class TokenAuthenticationError(SecurityError):
     """Raised when session token verification fails (ASVS V1 & V13)."""
+
+
+class StorageAccessError(SecurityError):
+    """Raised when destination storage is unwritable or has insufficient disk space (ASVS V12.3)."""
 
 
 # ==============================================================================
@@ -227,6 +232,42 @@ def validate_download_directory(
         )
 
     return resolved_target
+
+
+def verify_sufficient_disk_space(target_dir: Path | str, min_free_mb: int = 500) -> int:
+    """Verify target directory filesystem has sufficient free disk space (OWASP ASVS V12.3).
+
+    Args:
+        target_dir: Destination folder path.
+        min_free_mb: Minimum required free disk space in megabytes (default 500 MB).
+
+    Returns:
+        Available free space in megabytes.
+
+    Raises:
+        StorageAccessError: If destination directory does not exist or free space < min_free_mb.
+    """
+    path = Path(target_dir).resolve()
+    # Check parent if target directory does not yet exist on disk
+    check_dir = path
+    while not check_dir.exists() and check_dir.parent != check_dir:
+        check_dir = check_dir.parent
+
+    if not check_dir.exists():
+        raise StorageAccessError(f"Target storage path '{target_dir}' is unreachable.")
+
+    try:
+        usage = shutil.disk_usage(check_dir)
+        free_mb = int(usage.free // (1024 * 1024))
+    except Exception as exc:
+        raise StorageAccessError(f"Failed querying disk space for '{check_dir}': {exc}") from exc
+
+    if free_mb < min_free_mb:
+        raise StorageAccessError(
+            f"Insufficient disk space on '{check_dir}'. Available: {free_mb} MB, required: {min_free_mb} MB."
+        )
+
+    return free_mb
 
 
 # ==============================================================================

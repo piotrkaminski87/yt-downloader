@@ -55,6 +55,31 @@ export interface BatchCreateTasksRequest {
   mode: DownloadMode;
   quality?: string;
   output_dir?: string;
+  embed_metadata?: boolean;
+  normalize_audio?: boolean;
+  remove_sponsors?: boolean;
+}
+
+export interface DiskSpaceResponse {
+  path: string;
+  free_bytes: number;
+  free_mb: number;
+  total_mb: number;
+  percent_free: number;
+}
+
+export interface PreviewItem {
+  url: string;
+  title: string;
+  duration_seconds?: number | null;
+  thumbnail?: string | null;
+  channel?: string | null;
+}
+
+export interface BatchPreviewResponse {
+  items: PreviewItem[];
+  total_items: number;
+  discarded_count: number;
 }
 
 export interface BatchCreateTasksResponse {

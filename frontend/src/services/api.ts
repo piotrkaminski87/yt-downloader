@@ -1,6 +1,8 @@
 import {
   BatchCreateTasksRequest,
   BatchCreateTasksResponse,
+  BatchPreviewResponse,
+  DiskSpaceResponse,
   SanitizeUrlsResponse,
   TaskListResponse,
   TaskProgress,
@@ -205,5 +207,23 @@ export const api = {
       }
     }
     return false;
+  },
+
+  /**
+   * Query available disk space for target path or default download directory.
+   */
+  async getDiskSpace(path?: string): Promise<DiskSpaceResponse> {
+    const endpoint = path ? `/api/system/disk-space?path=${encodeURIComponent(path)}` : '/api/system/disk-space';
+    return request<DiskSpaceResponse>(endpoint);
+  },
+
+  /**
+   * Pre-download metadata preview for bulk URLs or playlist expansion.
+   */
+  async previewBatch(raw_text: string): Promise<BatchPreviewResponse> {
+    return request<BatchPreviewResponse>('/api/preview-batch', {
+      method: 'POST',
+      body: JSON.stringify({ raw_text }),
+    });
   },
 };

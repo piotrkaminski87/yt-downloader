@@ -22,18 +22,25 @@ from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
+import shutil
+
+import yt_dlp
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from backend.app.config import Settings, settings
+from backend.app.config import Settings, get_default_download_roots, settings
 from backend.app.downloader import task_manager
 from backend.app.schemas import (
     AudioBitrate,
     BatchCreateTasksRequest,
     BatchCreateTasksResponse,
+    BatchPreviewRequest,
+    BatchPreviewResponse,
     CreateDownloadTaskRequest,
+    DiskSpaceResponse,
     GlobalProgress,
+    PreviewItem,
     SanitizeUrlsRequest,
     SanitizeUrlsResponse,
     TaskCancelResponse,
@@ -44,6 +51,7 @@ from backend.app.schemas import (
 from backend.app.security import (
     PathTraversalError,
     SecurityError,
+    StorageAccessError,
     generate_session_token,
     validate_download_directory,
     verify_app_token,
@@ -403,6 +411,30 @@ def create_app(
                 detail=f"Path Traversal Validation Failed: {err}",
             ) from err
 
+    @app.get("/api/system/disk-space", response_model=DiskSpaceResponse)
+    @app.get("/api/v1/system/disk-space", response_model=DiskSpaceResponse)
+    async def get_disk_space(path: Optional[str] = None) -> DiskSpaceResponse:
+        """Query available filesystem storage for a given or default download directory (ASVS V12.3)."""
+        target_dir = path if path else str(get_default_download_roots()[0])
+        try:
+            resolved = validate_download_directory(
+                target_path=target_dir,
+                allowed_roots=allowed_download_roots,
+            )
+            usage = shutil.disk_usage(resolved)
+            free_mb = int(usage.free // (1024 * 1024))
+            total_mb = int(usage.total // (1024 * 1024))
+            pct_free = round((usage.free / usage.total) * 100, 2) if usage.total > 0 else 0.0
+            return DiskSpaceResponse(
+                path=str(resolved),
+                free_bytes=usage.free,
+                free_mb=free_mb,
+                total_mb=total_mb,
+                percent_free=pct_free,
+            )
+        except (PathTraversalError, StorageAccessError) as err:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err)) from err
+
     # --------------------------------------------------------------------------
     # REST Endpoints - URL Sanitization & Bulk Extraction (ASVS V5.1)
     # --------------------------------------------------------------------------
@@ -415,6 +447,68 @@ def create_app(
         return SanitizeUrlsResponse(
             valid_urls=result["valid_urls"],
             discarded_count=result["discarded_count"],
+        )
+
+    @app.post("/api/preview-batch", response_model=BatchPreviewResponse)
+    @app.post("/api/v1/preview-batch", response_model=BatchPreviewResponse)
+    async def preview_batch(payload: BatchPreviewRequest) -> BatchPreviewResponse:
+        """Quickly preview video metadata and playlist expansion without downloading."""
+        clean_result = extract_and_sanitize_youtube_urls(payload.raw_text)
+        valid_urls = clean_result["valid_urls"]
+        discarded_count = clean_result["discarded_count"]
+
+        # Cap at max 50 items
+        urls_to_preview = valid_urls[:50]
+        items: List[PreviewItem] = []
+
+        ydl_opts = {
+            "extract_flat": "in_playlist",
+            "skip_download": True,
+            "quiet": True,
+            "no_warnings": True,
+        }
+
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            for u in urls_to_preview:
+                if len(items) >= 50:
+                    break
+                try:
+                    info = ydl.extract_info(u, download=False)
+                    if info:
+                        entries = info.get("entries")
+                        if entries:
+                            for entry in entries:
+                                if len(items) >= 50:
+                                    break
+                                if entry:
+                                    entry_id = entry.get("id") or ""
+                                    items.append(
+                                        PreviewItem(
+                                            url=entry.get("url") or f"https://www.youtube.com/watch?v={entry_id}",
+                                            title=entry.get("title", "Untitled"),
+                                            duration_seconds=entry.get("duration"),
+                                            thumbnail=entry.get("thumbnail"),
+                                            channel=entry.get("uploader") or entry.get("channel"),
+                                        )
+                                    )
+                        else:
+                            items.append(
+                                PreviewItem(
+                                    url=u,
+                                    title=info.get("title", "Untitled"),
+                                    duration_seconds=info.get("duration"),
+                                    thumbnail=info.get("thumbnail"),
+                                    channel=info.get("uploader") or info.get("channel"),
+                                )
+                            )
+                except Exception as exc:
+                    logger.debug("Failed previewing %s: %s", u, exc)
+                    items.append(PreviewItem(url=u, title="Preview unavailable"))
+
+        return BatchPreviewResponse(
+            items=items,
+            total_items=len(items),
+            discarded_count=discarded_count,
         )
 
     # --------------------------------------------------------------------------
@@ -435,6 +529,11 @@ def create_app(
         """Enqueue a single YouTube download or MP3 extraction task (ASVS V5 & V12)."""
         try:
             return task_manager.enqueue_task(payload)
+        except StorageAccessError as err:
+            raise HTTPException(
+                status_code=status.HTTP_507_INSUFFICIENT_STORAGE,
+                detail=str(err),
+            ) from err
         except PathTraversalError as err:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -479,17 +578,31 @@ def create_app(
                 audio_bitrate = AudioBitrate(q_clean)
 
         enqueued_tasks: List[TaskProgress] = []
-        for url in valid_urls:
-            task_req = CreateDownloadTaskRequest(
-                url=url,
-                mode=payload.mode,
-                video_quality=video_quality,
-                audio_bitrate=audio_bitrate,
-                target_dir=payload.output_dir,
-                noplaylist=True,
-            )
-            task = task_manager.enqueue_task(task_req)
-            enqueued_tasks.append(task)
+        try:
+            for url in valid_urls:
+                task_req = CreateDownloadTaskRequest(
+                    url=url,
+                    mode=payload.mode,
+                    video_quality=video_quality,
+                    audio_bitrate=audio_bitrate,
+                    target_dir=payload.output_dir,
+                    noplaylist=True,
+                    embed_metadata=payload.embed_metadata,
+                    normalize_audio=payload.normalize_audio,
+                    remove_sponsors=payload.remove_sponsors,
+                )
+                task = task_manager.enqueue_task(task_req)
+                enqueued_tasks.append(task)
+        except StorageAccessError as err:
+            raise HTTPException(
+                status_code=status.HTTP_507_INSUFFICIENT_STORAGE,
+                detail=str(err),
+            ) from err
+        except PathTraversalError as err:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(err),
+            ) from err
 
         return BatchCreateTasksResponse(
             enqueued_count=len(enqueued_tasks),

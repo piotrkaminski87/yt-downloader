@@ -96,15 +96,17 @@ class DesktopApi:
 
             logger.info("Opening folder in file explorer: %s", resolved_path)
             if sys.platform == "win32":
-                os.startfile(str(resolved_path))
+                os.startfile(str(resolved_path))  # nosec B606
             elif sys.platform == "darwin":
-                import subprocess
+                import subprocess  # nosec B404
 
-                subprocess.run(["open", str(resolved_path)], check=True)
+                open_bin = shutil.which("open") or "/usr/bin/open"
+                subprocess.run([open_bin, str(resolved_path)], check=True)  # nosec B603
             else:
-                import subprocess
+                import subprocess  # nosec B404
 
-                subprocess.run(["xdg-open", str(resolved_path)], check=True)
+                xdg_bin = shutil.which("xdg-open") or "/usr/bin/xdg-open"
+                subprocess.run([xdg_bin, str(resolved_path)], check=True)  # nosec B603
             return True
         except Exception as exc:
             logger.error("Failed opening folder %s: %s", folder_path, exc)
@@ -161,6 +163,9 @@ def wait_for_server(url: str, token: str, timeout: float = 10.0) -> bool:
     import urllib.error
     import urllib.request
 
+    if not (url.startswith("http://127.0.0.1:") or url.startswith("http://localhost:")):
+        raise ValueError(f"Prohibited host in server check URL: {url}")
+
     start_time = time.time()
     req = urllib.request.Request(
         url,
@@ -168,7 +173,7 @@ def wait_for_server(url: str, token: str, timeout: float = 10.0) -> bool:
     )
     while time.time() - start_time < timeout:
         try:
-            with urllib.request.urlopen(req, timeout=1.0) as response:
+            with urllib.request.urlopen(req, timeout=1.0) as response:  # nosec B310
                 if response.status == 200:
                     return True
         except (urllib.error.URLError, OSError):

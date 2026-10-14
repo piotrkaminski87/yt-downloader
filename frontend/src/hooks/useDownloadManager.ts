@@ -134,13 +134,21 @@ export function useDownloadManager() {
     rawText: string,
     mode: DownloadMode,
     quality?: string,
-    outputDir?: string
+    outputDir?: string,
+    options?: {
+      embed_metadata?: boolean;
+      normalize_audio?: boolean;
+      remove_sponsors?: boolean;
+    }
   ) => {
     const res = await api.enqueueBatch({
       raw_text: rawText,
       mode,
       quality,
       output_dir: outputDir,
+      embed_metadata: options?.embed_metadata,
+      normalize_audio: options?.normalize_audio,
+      remove_sponsors: options?.remove_sponsors,
     });
 
     // Optimistically merge newly enqueued tasks

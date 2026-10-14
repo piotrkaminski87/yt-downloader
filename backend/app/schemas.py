@@ -164,6 +164,18 @@ class CreateDownloadTaskRequest(BaseModel):
         default=True,
         description="If True, download only the single video if URL contains a playlist parameter.",
     )
+    embed_metadata: bool = Field(
+        default=False,
+        description="Embed ID3v2 tags and cover art thumbnail into output MP3 file",
+    )
+    normalize_audio: bool = Field(
+        default=False,
+        description="Apply EBU R128 loudness normalization filter to audio stream",
+    )
+    remove_sponsors: bool = Field(
+        default=False,
+        description="Filter and remove sponsor, intro, and outro segments using SponsorBlock",
+    )
 
     @field_validator("url")
     @classmethod
@@ -194,6 +206,9 @@ class TaskProgress(BaseModel):
     error_message: Optional[str] = None
     output_path: Optional[str] = None
     target_dir: Optional[str] = None
+    embed_metadata: bool = True
+    normalize_audio: bool = False
+    remove_sponsors: bool = False
     created_at: float
     updated_at: float
 
@@ -239,6 +254,18 @@ class BatchCreateTasksRequest(BaseModel):
         default=None,
         description="Target download directory path",
     )
+    embed_metadata: bool = Field(
+        default=False,
+        description="Embed ID3v2 tags and cover art thumbnail into output MP3 file",
+    )
+    normalize_audio: bool = Field(
+        default=False,
+        description="Apply EBU R128 loudness normalization filter to audio stream",
+    )
+    remove_sponsors: bool = Field(
+        default=False,
+        description="Filter and remove sponsor, intro, and outro segments using SponsorBlock",
+    )
 
 
 class BatchCreateTasksResponse(BaseModel):
@@ -268,4 +295,35 @@ class WebSocketProgressMessage(BaseModel):
     task: Optional[TaskProgress] = None
     tasks: Optional[List[TaskProgress]] = None
     global_progress: Optional[GlobalProgress] = None
+
+
+class BatchPreviewRequest(BaseModel):
+    """Payload to preview metadata for a batch of YouTube URLs without downloading."""
+    model_config = ConfigDict(str_strip_whitespace=True)
+    raw_text: str = Field(..., description="Raw text containing candidate YouTube URLs")
+
+
+class PreviewItem(BaseModel):
+    """Metadata preview of a single YouTube video or playlist item."""
+    url: str
+    title: str
+    duration_seconds: Optional[int] = None
+    thumbnail: Optional[str] = None
+    channel: Optional[str] = None
+
+
+class BatchPreviewResponse(BaseModel):
+    """Summary of batch preview extraction."""
+    items: List[PreviewItem]
+    total_items: int
+    discarded_count: int
+
+
+class DiskSpaceResponse(BaseModel):
+    """Filesystem storage metrics for a given target directory."""
+    path: str
+    free_bytes: int
+    free_mb: int
+    total_mb: int
+    percent_free: float
 

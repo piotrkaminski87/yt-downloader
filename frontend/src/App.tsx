@@ -25,11 +25,16 @@ export const App: React.FC = () => {
     rawText: string,
     mode: DownloadMode,
     quality: string,
-    outputDir?: string
+    outputDir?: string,
+    options?: {
+      embed_metadata?: boolean;
+      normalize_audio?: boolean;
+      remove_sponsors?: boolean;
+    }
   ) => {
     setIsSubmitting(true);
     try {
-      await enqueueBatch(rawText, mode, quality, outputDir);
+      await enqueueBatch(rawText, mode, quality, outputDir, options);
     } catch (err) {
       console.error('Failed submitting batch download:', err);
     } finally {

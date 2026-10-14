@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Download,
   Folder,
@@ -8,16 +8,22 @@ import {
   CheckCircle2,
   AlertCircle,
   Sparkles,
+  HardDrive,
 } from 'lucide-react';
 import { api } from '../services/api';
-import { AudioBitrate, DownloadMode, VideoQuality } from '../types';
+import { AudioBitrate, DiskSpaceResponse, DownloadMode, VideoQuality } from '../types';
 
 interface BulkUrlInputProps {
   onDownloadAll: (
     rawText: string,
     mode: DownloadMode,
     quality: string,
-    outputDir?: string
+    outputDir?: string,
+    options?: {
+      embed_metadata?: boolean;
+      normalize_audio?: boolean;
+      remove_sponsors?: boolean;
+    }
   ) => Promise<void>;
   isSubmitting?: boolean;
 }
@@ -34,6 +40,26 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
   const [audioBitrate, setAudioBitrate] = useState<AudioBitrate>('320');
   const [outputFolder, setOutputFolder] = useState<string>('');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  // Pro-Grade Audio & Quality Toggles
+  const [embedMetadata, setEmbedMetadata] = useState<boolean>(true);
+  const [normalizeAudio, setNormalizeAudio] = useState<boolean>(false);
+  const [removeSponsors, setRemoveSponsors] = useState<boolean>(false);
+  const [diskSpace, setDiskSpace] = useState<DiskSpaceResponse | null>(null);
+
+  const fetchDiskSpace = useCallback(async (folderPath?: string) => {
+    try {
+      const res = await api.getDiskSpace(folderPath || undefined);
+      setDiskSpace(res);
+    } catch (err) {
+      console.warn('Failed querying disk space:', err);
+      setDiskSpace(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchDiskSpace(outputFolder);
+  }, [outputFolder, fetchDiskSpace]);
 
   /**
    * Execute URL extraction and sanitization via backend API.
@@ -99,7 +125,11 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
     if (!textToSubmit) return;
 
     const quality = mode === 'mp3' ? audioBitrate : videoQuality;
-    await onDownloadAll(textToSubmit, mode, quality, outputFolder || undefined);
+    await onDownloadAll(textToSubmit, mode, quality, outputFolder || undefined, {
+      embed_metadata: embedMetadata,
+      normalize_audio: normalizeAudio,
+      remove_sponsors: removeSponsors,
+    });
     setInputText('');
     setCleanedUrls([]);
     setStatusMessage(null);
@@ -262,6 +292,69 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
             {isSubmitting ? 'Starting Downloads...' : 'Download All Links'}
           </button>
         </div>
+      </div>
+
+      {/* Processing & Audio Quality Options Bar */}
+      <div className="pt-3 border-t border-slate-800/80 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs text-slate-300">
+        <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+          <label className="flex items-center gap-2 cursor-pointer select-none hover:text-white transition-colors">
+            <input
+              type="checkbox"
+              checked={embedMetadata}
+              onChange={(e) => setEmbedMetadata(e.target.checked)}
+              className="w-4 h-4 rounded bg-slate-950 border-slate-700 text-indigo-600 focus:ring-indigo-500/40 focus:ring-offset-0"
+            />
+            <span>Embed Cover Art &amp; ID3 Tags</span>
+          </label>
+
+          <label
+            className={`flex items-center gap-2 cursor-pointer select-none transition-colors ${
+              mode === 'mp3' ? 'hover:text-white' : 'opacity-40 cursor-not-allowed'
+            }`}
+            title={mode !== 'mp3' ? 'Audio normalization is only available in MP3 mode' : undefined}
+          >
+            <input
+              type="checkbox"
+              checked={normalizeAudio}
+              disabled={mode !== 'mp3'}
+              onChange={(e) => setNormalizeAudio(e.target.checked)}
+              className="w-4 h-4 rounded bg-slate-950 border-slate-700 text-indigo-600 focus:ring-indigo-500/40 focus:ring-offset-0 disabled:opacity-50"
+            />
+            <span>Normalize Volume (EBU R128)</span>
+          </label>
+
+          <label className="flex items-center gap-2 cursor-pointer select-none hover:text-white transition-colors">
+            <input
+              type="checkbox"
+              checked={removeSponsors}
+              onChange={(e) => setRemoveSponsors(e.target.checked)}
+              className="w-4 h-4 rounded bg-slate-950 border-slate-700 text-indigo-600 focus:ring-indigo-500/40 focus:ring-offset-0"
+            />
+            <span>Skip Intros/Sponsors (SponsorBlock)</span>
+          </label>
+        </div>
+
+        {/* Disk Space Indicator */}
+        {diskSpace && (
+          <div
+            className={`flex items-center gap-2 text-xs font-mono px-3 py-1.5 rounded-lg border self-start md:self-auto ${
+              diskSpace.free_mb < 500
+                ? 'bg-rose-950/40 text-rose-400 border-rose-800/50'
+                : diskSpace.free_mb < 2000
+                ? 'bg-amber-950/40 text-amber-400 border-amber-800/50'
+                : 'bg-slate-950 text-slate-400 border-slate-800'
+            }`}
+            title={`Storage location: ${diskSpace.path}`}
+          >
+            <HardDrive className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+            <span>
+              {diskSpace.free_mb < 1024
+                ? `${diskSpace.free_mb.toFixed(0)} MB Free`
+                : `${(diskSpace.free_mb / 1024).toFixed(1)} GB Free`}
+            </span>
+            <span className="text-slate-500 text-[10px]">({diskSpace.percent_free}% available)</span>
+          </div>
+        )}
       </div>
     </div>
   );
