@@ -10,7 +10,7 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import { api } from '../services/api';
+import { api, getAuthToken } from '../services/api';
 import { UpdateCheckResult } from '../types';
 
 interface HeaderProps {
@@ -29,6 +29,7 @@ export const Header: React.FC<HeaderProps> = ({ isConnected, onOpenSettings }) =
     let isMounted = true;
 
     const performUpdateCheck = async () => {
+      if (!getAuthToken()) return;
       try {
         const result = await api.checkUpdate();
         if (isMounted) {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, getWebSocketUrl } from '../services/api';
+import { api, getAuthToken, getWebSocketUrl } from '../services/api';
 import {
   DownloadMode,
   FolderOrganizationTemplate,
@@ -32,6 +32,12 @@ export function useDownloadManager() {
    */
   const connectWebSocket = useCallback(() => {
     if (socketRef.current?.readyState === WebSocket.OPEN) {
+      return;
+    }
+
+    const token = getAuthToken();
+    if (!token) {
+      setConnectionError('Authentication token missing. Please open with ?token=...');
       return;
     }
 
@@ -109,15 +115,17 @@ export function useDownloadManager() {
   useEffect(() => {
     connectWebSocket();
 
-    // Fetch initial task state via REST fallback
-    api.fetchTasks().then((res) => {
-      setTasks(res.tasks);
-      if (res.global_progress) {
-        setGlobalProgress(res.global_progress);
-      }
-    }).catch((err) => {
-      console.warn('Initial REST task fetch failed (backend might still be starting):', err);
-    });
+    // Fetch initial task state via REST fallback if token is present
+    if (getAuthToken()) {
+      api.fetchTasks().then((res) => {
+        setTasks(res.tasks);
+        if (res.global_progress) {
+          setGlobalProgress(res.global_progress);
+        }
+      }).catch((err) => {
+        console.warn('Initial REST task fetch failed (backend might still be starting):', err);
+      });
+    }
 
     return () => {
       if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
