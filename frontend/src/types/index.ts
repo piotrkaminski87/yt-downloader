@@ -1,0 +1,77 @@
+export type TaskStatus =
+  | 'queued'
+  | 'downloading'
+  | 'compressing_mp3'
+  | 'completed'
+  | 'error'
+  | 'cancelled';
+
+export type DownloadMode = 'video' | 'mp3';
+
+export type VideoQuality = '720p' | '1080p' | 'best';
+
+export type AudioBitrate = '128' | '192' | '320';
+
+export interface TaskProgress {
+  task_id: string;
+  url: string;
+  mode: DownloadMode;
+  video_quality: VideoQuality;
+  audio_bitrate: AudioBitrate;
+  status: TaskStatus;
+  title?: string | null;
+  thumbnail?: string | null;
+  format_label?: string | null;
+  progress_percent: number;
+  downloaded_bytes: number;
+  total_bytes?: number | null;
+  speed_bps?: number | null;
+  eta_seconds?: number | null;
+  error_message?: string | null;
+  output_path?: string | null;
+  target_dir?: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface GlobalProgress {
+  total_files: number;
+  completed_files: number;
+  failed_files: number;
+  active_files: number;
+  queued_files: number;
+  overall_progress_percent: number;
+  total_speed_bps: number;
+  overall_eta_seconds?: number | null;
+}
+
+export interface SanitizeUrlsResponse {
+  valid_urls: string[];
+  discarded_count: number;
+}
+
+export interface BatchCreateTasksRequest {
+  raw_text: string;
+  mode: DownloadMode;
+  quality?: string;
+  output_dir?: string;
+}
+
+export interface BatchCreateTasksResponse {
+  enqueued_count: number;
+  discarded_count: number;
+  tasks: TaskProgress[];
+  global_progress: GlobalProgress;
+}
+
+export interface TaskListResponse {
+  tasks: TaskProgress[];
+  global_progress?: GlobalProgress;
+}
+
+export interface WebSocketProgressMessage {
+  event: 'task_update' | 'task_completed' | 'task_error' | 'task_cancelled' | 'snapshot';
+  task?: TaskProgress;
+  tasks?: TaskProgress[];
+  global_progress?: GlobalProgress;
+}

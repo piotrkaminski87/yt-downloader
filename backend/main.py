@@ -1,20 +1,30 @@
-"""Backend entry point for YouTube Downloader & Audio Extractor desktop app.
+"""Backend entry point and desktop launcher for YouTube Downloader & MP3 Extractor.
 
 Initializes the secure loopback FastAPI server with dynamic port allocation,
-per-session token generation, and OWASP ASVS v4.0.3 compliance.
+per-session token generation, OWASP ASVS v4.0.3 Level 2 compliance, and
+launches the PyWebView desktop application window with native OS bridges.
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
+import threading
+import time
 from pathlib import Path
+from typing import Any
 
 try:
     import uvicorn
 except ImportError:
     uvicorn = None  # type: ignore
+
+try:
+    import webview
+except ImportError:
+    webview = None  # type: ignore
 
 # Ensure repository root is in sys.path when executed directly
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -41,10 +51,70 @@ logging.basicConfig(
 logger = logging.getLogger("yt_downloader.main")
 
 
+class DesktopApi:
+    """Native bridge API exposed to the PyWebView JavaScript runtime.
+
+    Provides secure OS folder selection and file manager navigation
+    without exposing direct command execution or shell access to the web context.
+    """
+
+    def __init__(self, token: str, window: Any | None = None) -> None:
+        self._token = token
+        self._window = window
+
+    def set_window(self, window: Any) -> None:
+        """Bind the active pywebview window instance."""
+        self._window = window
+
+    def get_auth_token(self) -> str:
+        """Return the cryptographically generated per-session authentication token."""
+        return self._token
+
+    def select_folder(self) -> str | None:
+        """Prompt user with native directory picker dialog and return selected path."""
+        if not self._window or webview is None:
+            return None
+        try:
+            result = self._window.create_file_dialog(webview.FOLDER_DIALOG)
+            if result and len(result) > 0:
+                selected = str(Path(result[0]).resolve())
+                logger.info("Selected output folder: %s", selected)
+                return selected
+        except Exception as exc:
+            logger.error("Error creating folder dialog: %s", exc)
+        return None
+
+    def open_folder(self, folder_path: str) -> bool:
+        """Safely open destination download folder in OS native file explorer (OWASP ASVS V12)."""
+        if not folder_path:
+            return False
+        try:
+            resolved_path = Path(folder_path).resolve()
+            if not resolved_path.exists() or not resolved_path.is_dir():
+                logger.warning("Attempted to open non-existent folder: %s", folder_path)
+                return False
+
+            logger.info("Opening folder in file explorer: %s", resolved_path)
+            if sys.platform == "win32":
+                os.startfile(str(resolved_path))
+            elif sys.platform == "darwin":
+                import subprocess
+
+                subprocess.run(["open", str(resolved_path)], check=True)
+            else:
+                import subprocess
+
+                subprocess.run(["xdg-open", str(resolved_path)], check=True)
+            return True
+        except Exception as exc:
+            logger.error("Failed opening folder %s: %s", folder_path, exc)
+            return False
+
+
 def parse_arguments() -> argparse.Namespace:
     """Parse command line arguments for desktop launcher."""
     parser = argparse.ArgumentParser(
-        description="YouTube Downloader & Audio Extractor - Secure Backend Server"
+        description="YouTube Downloader & MP3 Extractor - Secure Desktop Application"
     )
     parser.add_argument(
         "--host",
@@ -71,7 +141,39 @@ def parse_arguments() -> argparse.Namespace:
         choices=["critical", "error", "warning", "info", "debug", "trace"],
         help="Uvicorn log level",
     )
+    parser.add_argument(
+        "--dev",
+        action="store_true",
+        default=False,
+        help="Run desktop window against Vite frontend development server (http://127.0.0.1:5173)",
+    )
+    parser.add_argument(
+        "--no-ui",
+        action="store_true",
+        default=False,
+        help="Run backend server in headless mode without launching PyWebView window",
+    )
     return parser.parse_args()
+
+
+def wait_for_server(url: str, token: str, timeout: float = 10.0) -> bool:
+    """Poll backend server until /api/health responds with HTTP 200 OK."""
+    import urllib.error
+    import urllib.request
+
+    start_time = time.time()
+    req = urllib.request.Request(
+        url,
+        headers={"X-App-Token": token, "User-Agent": "PyWebView-Desktop-Coordinator"},
+    )
+    while time.time() - start_time < timeout:
+        try:
+            with urllib.request.urlopen(req, timeout=1.0) as response:
+                if response.status == 200:
+                    return True
+        except (urllib.error.URLError, OSError):
+            time.sleep(0.1)
+    return False
 
 
 def bootstrap_server(
@@ -79,18 +181,20 @@ def bootstrap_server(
     port: int = 0,
     session_token: str | None = None,
     log_level: str = "info",
+    dev_mode: bool = False,
+    no_ui: bool = False,
 ) -> None:
-    """Bootstrap and run the desktop backend server."""
-    # 1. Enforce strict loopback interface
+    """Bootstrap backend server and launch PyWebView desktop window."""
+    # 1. Enforce strict loopback interface (OWASP ASVS V1)
     validated_host = validate_loopback_host(host)
 
-    # 2. Allocate dynamic port if 0 is specified
+    # 2. Allocate dynamic free loopback port if 0 is specified
     actual_port = port if port > 0 else find_free_loopback_port(validated_host)
 
     # 3. Generate or validate cryptographically secure per-session token
     token = session_token if session_token else generate_session_token(32)
 
-    # 4. Optional startup binary integrity verification for ffmpeg
+    # 4. Binary integrity verification for ffmpeg if configured (ASVS V10 & V14)
     if settings.FFMPEG_EXPECTED_SHA256:
         ffmpeg_bin = settings.ffmpeg_path
         if ffmpeg_bin.exists():
@@ -102,7 +206,7 @@ def bootstrap_server(
             logger.info("ffmpeg.exe integrity verified successfully (SHA-256 matched)")
         else:
             logger.warning(
-                "ffmpeg.exe not found at %s. Ensure binary is downloaded and verified before extraction.",
+                "ffmpeg.exe not found at %s. Ensure binary is verified before extraction.",
                 ffmpeg_bin,
             )
 
@@ -116,16 +220,17 @@ def bootstrap_server(
     # 6. Instantiate hardened FastAPI app
     app = create_app(session_token=token, app_settings=runtime_settings)
 
-    # 7. Print startup connection banner for pywebview / desktop coordinator
+    # 7. Print startup connection banner for desktop coordinator
     banner = f"""
 ================================================================================
-  YouTube Downloader & Audio Extractor - Desktop Backend (ASVS Level 2)
+  YouTube Downloader & MP3 Extractor - Desktop Backend (ASVS Level 2)
 ================================================================================
   Host:          {validated_host}
   Port:          {actual_port}
   Base URL:      http://{validated_host}:{actual_port}
   Session Token: {token}
   Header:        X-App-Token: {token}
+  Mode:          {"Headless (--no-ui)" if no_ui else ("Dev UI (--dev)" if dev_mode else "Production Desktop UI")}
   Status:        LISTENING (Strict Loopback)
 ================================================================================
 """
@@ -147,7 +252,72 @@ def bootstrap_server(
         loop="asyncio",
     )
     server = uvicorn.Server(uvicorn_config)
-    server.run()
+
+    # Headless mode: run server synchronously on the main thread
+    if no_ui or webview is None:
+        if no_ui:
+            logger.info("Running in headless mode (--no-ui). Press Ctrl+C to stop.")
+        else:
+            logger.warning("pywebview is not available; falling back to headless mode.")
+        server.run()
+        return
+
+    # Desktop UI mode: run Uvicorn server in background daemon thread
+    server_thread = threading.Thread(
+        target=server.run,
+        name="UvicornServerThread",
+        daemon=True,
+    )
+    server_thread.start()
+
+    # Wait for loopback server to be healthy
+    health_url = f"http://{validated_host}:{actual_port}/api/health"
+    logger.info("Waiting for backend server to become ready at %s...", health_url)
+    if not wait_for_server(health_url, token=token, timeout=10.0):
+        logger.critical("Backend server failed to start within timeout.")
+        sys.exit(1)
+    logger.info("Backend server ready.")
+
+    # Target frontend window URL
+    if dev_mode:
+        window_url = f"http://127.0.0.1:5173/?token={token}&port={actual_port}"
+        logger.info("Connecting desktop window to Vite dev server: %s", window_url)
+    else:
+        window_url = f"http://{validated_host}:{actual_port}/?token={token}&port={actual_port}"
+        logger.info("Connecting desktop window to production SPA: %s", window_url)
+
+    # Instantiate native bridge API
+    desktop_api = DesktopApi(token=token)
+
+    # Create PyWebView desktop window
+    window = webview.create_window(
+        title="YouTube Downloader & MP3 Compressor",
+        url=window_url,
+        js_api=desktop_api,
+        width=1120,
+        height=820,
+        min_size=(860, 600),
+        background_color="#0F172A",
+    )
+    desktop_api.set_window(window)
+
+    def on_loaded() -> None:
+        """Inject runtime tokens directly into window object upon navigation."""
+        js_injection = (
+            f"window.__APP_TOKEN__ = '{token}';\n"
+            f"window.__APP_PORT__ = {actual_port};\n"
+        )
+        try:
+            window.evaluate_js(js_injection)
+        except Exception as exc:
+            logger.debug("Token JS injection note: %s", exc)
+
+    window.events.loaded += on_loaded
+
+    # Start PyWebView native loop (blocks main thread until window is closed)
+    logger.info("Starting PyWebView desktop GUI event loop...")
+    webview.start(debug=dev_mode)
+    logger.info("PyWebView window closed. Exiting application.")
 
 
 if __name__ == "__main__":
@@ -157,4 +327,6 @@ if __name__ == "__main__":
         port=args.port,
         session_token=args.token,
         log_level=args.log_level,
+        dev_mode=args.dev,
+        no_ui=args.no_ui,
     )

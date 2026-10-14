@@ -178,17 +178,24 @@ class AppTokenAuthMiddleware:
                 await self.app(scope, receive, send)
                 return
 
-            headers = dict(scope.get("headers", []))
-            provided_token = headers.get(b"x-app-token", b"").decode("latin-1")
+            path = scope.get("path", "")
+            # Enforce strict token authentication on all API routes (/api/...)
+            if path.startswith("/api"):
+                headers = dict(scope.get("headers", []))
+                provided_token = headers.get(b"x-app-token", b"").decode("latin-1")
+                if not provided_token:
+                    raw_query = scope.get("query_string", b"").decode("latin-1")
+                    query_params = dict(urllib.parse.parse_qsl(raw_query))
+                    provided_token = query_params.get("token") or query_params.get("x-app-token", "")
 
-            if not verify_app_token(provided_token, self.session_token):
-                logger.warning("Rejected unauthorized HTTP request without valid X-App-Token header")
-                response = JSONResponse(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    content={"detail": "Forbidden: Invalid or missing X-App-Token header."},
-                )
-                await response(scope, receive, send)
-                return
+                if not verify_app_token(provided_token, self.session_token):
+                    logger.warning("Rejected unauthorized HTTP request without valid X-App-Token header")
+                    response = JSONResponse(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        content={"detail": "Forbidden: Invalid or missing X-App-Token header."},
+                    )
+                    await response(scope, receive, send)
+                    return
 
             await self.app(scope, receive, send)
             return
@@ -589,15 +596,20 @@ def create_app(
             logger.error("WebSocket unhandled connection error: %s", err)
             await ws_manager.disconnect(websocket)
 
+    @app.websocket("/ws")
     @app.websocket("/ws/progress")
     async def progress_websocket_endpoint(websocket: WebSocket) -> None:
         """Primary real-time per-file download progress WebSocket stream."""
         await _handle_progress_websocket(websocket)
 
-    @app.websocket("/ws")
-    async def general_websocket_endpoint(websocket: WebSocket) -> None:
-        """General bidirectional WebSocket stream (alias to /ws/progress)."""
-        await _handle_progress_websocket(websocket)
+    # --------------------------------------------------------------------------
+    # Static Frontend SPA Delivery (Production Desktop Mode)
+    # --------------------------------------------------------------------------
+    frontend_dist = settings.BASE_DIR / "frontend" / "dist"
+    if frontend_dist.exists() and (frontend_dist / "index.html").exists():
+        from fastapi.staticfiles import StaticFiles
+        app.mount("/", StaticFiles(directory=str(frontend_dist), html=True), name="frontend")
+        logger.info("Mounted static frontend SPA from %s", frontend_dist)
 
     return app
 

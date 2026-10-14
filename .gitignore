@@ -74,6 +74,7 @@ lerna-debug.log*
 # Vite / Frontend build output (covered by dist/ above as well)
 dist-ssr/
 *.local
+*.tsbuildinfo
 
 # ==============================================================================
 # Logging & Runtime Artifacts

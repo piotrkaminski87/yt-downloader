@@ -1,0 +1,209 @@
+import {
+  BatchCreateTasksRequest,
+  BatchCreateTasksResponse,
+  SanitizeUrlsResponse,
+  TaskListResponse,
+  TaskProgress,
+} from '../types';
+
+declare global {
+  interface Window {
+    __APP_TOKEN__?: string;
+    __APP_PORT__?: number;
+    pywebview?: {
+      api?: {
+        select_folder: () => Promise<string | null>;
+        open_folder: (path: string) => Promise<boolean>;
+        get_auth_token: () => Promise<string>;
+      };
+    };
+  }
+}
+
+/**
+ * Resolve the per-session token from PyWebView injection, URL parameters, or local storage.
+ */
+export function getAuthToken(): string {
+  // 1. PyWebView direct global injection
+  if (typeof window !== 'undefined' && window.__APP_TOKEN__) {
+    return window.__APP_TOKEN__;
+  }
+
+  // 2. URL search parameters (e.g. ?token=...)
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    const urlToken = params.get('token');
+    if (urlToken) {
+      localStorage.setItem('yt_app_token', urlToken);
+      return urlToken;
+    }
+
+    // 3. Dev-mode cached token fallback
+    const cachedToken = localStorage.getItem('yt_app_token');
+    if (cachedToken) {
+      return cachedToken;
+    }
+  }
+
+  return '';
+}
+
+/**
+ * Resolve the loopback port for the backend server.
+ */
+export function getBackendPort(): number {
+  if (typeof window !== 'undefined') {
+    if (window.__APP_PORT__) {
+      return window.__APP_PORT__;
+    }
+    const params = new URLSearchParams(window.location.search);
+    const portStr = params.get('port');
+    if (portStr) {
+      const port = parseInt(portStr, 10);
+      if (!isNaN(port) && port > 0) {
+        return port;
+      }
+    }
+  }
+  return 8000;
+}
+
+/**
+ * Resolve base URL for REST API calls.
+ */
+export function getApiBaseUrl(): string {
+  if (typeof window === 'undefined') return '';
+  const port = getBackendPort();
+
+  // If running in standalone browser dev mode without Vite proxy, target loopback directly
+  if (window.location.port === '5173') {
+    return ''; // Uses Vite proxy
+  }
+
+  return `http://127.0.0.1:${port}`;
+}
+
+/**
+ * Resolve WebSocket stream URL with authentication token.
+ */
+export function getWebSocketUrl(): string {
+  const token = getAuthToken();
+  const port = getBackendPort();
+
+  if (typeof window !== 'undefined' && window.location.port === '5173') {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${protocol}//127.0.0.1:5173/ws/progress?token=${encodeURIComponent(token)}`;
+  }
+
+  return `ws://127.0.0.1:${port}/ws/progress?token=${encodeURIComponent(token)}`;
+}
+
+/**
+ * Core authenticated fetch wrapper enforcing the X-App-Token header.
+ */
+async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const token = getAuthToken();
+  const baseUrl = getApiBaseUrl();
+  const url = `${baseUrl}${endpoint}`;
+
+  const headers = new Headers(options.headers || {});
+  headers.set('Content-Type', 'application/json');
+  if (token) {
+    headers.set('X-App-Token', token);
+  }
+
+  const response = await fetch(url, {
+    ...options,
+    headers,
+  });
+
+  if (!response.ok) {
+    let errorDetail = `Request failed with status ${response.status}`;
+    try {
+      const errJson = await response.json();
+      if (errJson.detail) {
+        errorDetail = errJson.detail;
+      }
+    } catch {
+      // Non-JSON error response
+    }
+    throw new Error(errorDetail);
+  }
+
+  return response.json() as Promise<T>;
+}
+
+export const api = {
+  /**
+   * Bulk link extraction and deduplication.
+   */
+  async sanitizeUrls(raw_text: string): Promise<SanitizeUrlsResponse> {
+    return request<SanitizeUrlsResponse>('/api/sanitize-urls', {
+      method: 'POST',
+      body: JSON.stringify({ raw_text }),
+    });
+  },
+
+  /**
+   * Enqueue a batch of YouTube downloads.
+   */
+  async enqueueBatch(data: BatchCreateTasksRequest): Promise<BatchCreateTasksResponse> {
+    return request<BatchCreateTasksResponse>('/api/tasks/batch', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  /**
+   * Fetch all active and completed tasks.
+   */
+  async fetchTasks(): Promise<TaskListResponse> {
+    return request<TaskListResponse>('/api/tasks');
+  },
+
+  /**
+   * Cancel an individual task by ID.
+   */
+  async cancelTask(taskId: string): Promise<{ cancelled: boolean; message: string }> {
+    return request<{ cancelled: boolean; message: string }>(`/api/tasks/${taskId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  /**
+   * Re-enqueue a failed or cancelled task.
+   */
+  async retryTask(taskId: string): Promise<TaskProgress> {
+    return request<TaskProgress>(`/api/tasks/${taskId}/retry`, {
+      method: 'POST',
+    });
+  },
+
+  /**
+   * Native PyWebView Folder Dialog bridge.
+   */
+  async selectFolder(): Promise<string | null> {
+    if (typeof window !== 'undefined' && window.pywebview?.api?.select_folder) {
+      try {
+        return await window.pywebview.api.select_folder();
+      } catch (err) {
+        console.error('Failed invoking PyWebView select_folder:', err);
+      }
+    }
+    return null;
+  },
+
+  /**
+   * Native PyWebView Open Folder bridge.
+   */
+  async openFolder(folderPath: string): Promise<boolean> {
+    if (typeof window !== 'undefined' && window.pywebview?.api?.open_folder) {
+      try {
+        return await window.pywebview.api.open_folder(folderPath);
+      } catch (err) {
+        console.error('Failed invoking PyWebView open_folder:', err);
+      }
+    }
+    return false;
+  },
+};
