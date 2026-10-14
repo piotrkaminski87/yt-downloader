@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Inbox, Layers } from 'lucide-react';
+import { ArrowRight, Inbox, Layers, Sliders } from 'lucide-react';
 import { BulkUrlInput } from './components/BulkUrlInput';
 import { DownloadItemCard } from './components/DownloadItemCard';
 import { Header } from './components/Header';
@@ -22,7 +22,6 @@ export const App: React.FC = () => {
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
-
 
   const handleDownloadAll = async (
     rawText: string,
@@ -49,13 +48,83 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col">
+    <div className="min-h-screen bg-[#030712] flex flex-col relative selection:bg-blue-600 selection:text-white">
+      {/* Top Ambient Glow Aura matching inspiration screenshot */}
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[450px] bg-gradient-to-b from-blue-600/15 via-indigo-600/10 to-transparent blur-[120px] pointer-events-none -z-10" />
+
+      {/* Floating Glass Header */}
       <Header
         isConnected={isConnected}
         onOpenSettings={() => setIsSettingsOpen(true)}
       />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-8 space-y-8">
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-10 space-y-10 relative">
+        {/* Hero Section matching the user's inspiration screenshot */}
+        <section className="text-center pt-2 sm:pt-6 pb-2 space-y-4 relative">
+          {/* Breadcrumb pill */}
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/[0.03] border border-white/[0.08] text-[11px] font-medium text-slate-400 tracking-wide backdrop-blur-md shadow-sm">
+            <span>Home</span>
+            <span className="text-slate-600">›</span>
+            <span>Explore</span>
+            <span className="text-slate-600">›</span>
+            <span>Landing Page</span>
+            <span className="text-slate-600">›</span>
+            <span className="text-blue-400">Glassmorphism YouTube Downloader UI</span>
+          </div>
+
+          {/* Luxury Editorial Serif Title */}
+          <h1 className="text-4xl sm:text-6xl md:text-7xl font-serif text-white tracking-tight leading-[1.08] select-none">
+            Glassmorphism YouTube <br />
+            <span className="text-transparent bg-clip-text bg-gradient-to-b from-white via-slate-100 to-slate-400">
+              Video Downloader UI
+            </span>
+          </h1>
+
+          {/* Subheading in italic serif */}
+          <p className="text-2xl sm:text-3xl md:text-4xl font-serif italic text-blue-300/85 -mt-1 select-none">
+            built with AI.
+          </p>
+
+          {/* Clean description */}
+          <p className="text-xs sm:text-sm text-slate-400 max-w-xl mx-auto leading-relaxed pt-1">
+            A YouTube video downloader UI with glassmorphism design, real-time URL validation,
+            format selection, and smooth CSS animations.
+          </p>
+
+          {/* Hero Action Buttons */}
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-3">
+            <button
+              onClick={() => {
+                const el = document.querySelector('textarea');
+                el?.focus();
+              }}
+              className="glass-button-glow inline-flex items-center gap-2 px-7 py-2.5 rounded-full text-xs font-semibold text-white tracking-wide transition-all duration-300 active:scale-95 shadow-lg shadow-blue-600/30"
+            >
+              <span>Build yours free</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              onClick={() => setIsSettingsOpen(true)}
+              className="glass-pill hover:bg-white/[0.08] inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-medium text-slate-300 hover:text-white transition-all duration-300 active:scale-95 shadow-sm"
+            >
+              <Sliders className="w-3.5 h-3.5 text-blue-400" />
+              <span>Remix / Preferences</span>
+            </button>
+          </div>
+
+          {/* Micro Tagline */}
+          <div className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1.5 pt-2 text-[11px] text-slate-500 font-mono">
+            <span>Free to start</span>
+            <span>•</span>
+            <span>You own the code</span>
+            <span>•</span>
+            <span>Export to GitHub</span>
+            <span>•</span>
+            <span>No card required</span>
+          </div>
+        </section>
+
         {/* Bulk Input Card */}
         <section>
           <BulkUrlInput
@@ -74,19 +143,19 @@ export const App: React.FC = () => {
           </section>
         )}
 
-        {/* Tasks Stream Section */}
+        {/* Tasks Queue Stream */}
         <section className="space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
-              <Layers className="w-4 h-4 text-indigo-400" />
-              Download Queue ({tasks.length})
+            <h3 className="text-sm font-semibold text-white flex items-center gap-2 tracking-tight">
+              <Layers className="w-4 h-4 text-blue-400" />
+              <span>Download Queue ({tasks.length})</span>
             </h3>
 
             {tasks.length > 0 && (
-              <div className="flex items-center gap-2 text-xs text-slate-400">
-                <span>{globalProgress.completed_files} completed</span>
+              <div className="flex items-center gap-2 text-xs text-slate-400 font-mono">
+                <span className="text-emerald-400">{globalProgress.completed_files} completed</span>
                 <span>•</span>
-                <span>{globalProgress.active_files} in progress</span>
+                <span className="text-blue-400">{globalProgress.active_files} active</span>
                 <span>•</span>
                 <span>{globalProgress.queued_files} queued</span>
               </div>
@@ -94,13 +163,13 @@ export const App: React.FC = () => {
           </div>
 
           {tasks.length === 0 ? (
-            <div className="border border-dashed border-slate-800 rounded-2xl p-12 text-center bg-slate-900/40">
-              <div className="w-12 h-12 rounded-2xl bg-slate-800/80 text-slate-400 flex items-center justify-center mx-auto mb-3">
-                <Inbox className="w-6 h-6" />
+            <div className="glass-panel-subtle rounded-3xl p-12 text-center border border-white/[0.06] relative overflow-hidden">
+              <div className="w-12 h-12 rounded-2xl bg-white/[0.03] border border-white/[0.08] text-slate-400 flex items-center justify-center mx-auto mb-3 shadow-inner">
+                <Inbox className="w-6 h-6 text-blue-400" />
               </div>
-              <h4 className="text-sm font-medium text-slate-300">No downloads in queue</h4>
+              <h4 className="text-sm font-medium text-slate-200">No active downloads in queue</h4>
               <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                Paste one or multiple YouTube links above and click Download All to start downloading video or converting to MP3.
+                Paste YouTube links above and click Download All to extract high-fidelity MP4 or compressed MP3 audio.
               </p>
             </div>
           ) : (
@@ -125,10 +194,10 @@ export const App: React.FC = () => {
         onClose={() => setIsSettingsOpen(false)}
       />
 
-      {/* Footer */}
-      <footer className="border-t border-slate-800/80 py-4 px-6 text-center text-xs text-slate-500">
+      {/* Glassmorphic Footer */}
+      <footer className="border-t border-white/[0.06] py-6 px-6 text-center text-xs text-slate-500 font-mono">
         <p>
-          YouTube Downloader & Audio Extractor • Python 3.12 + FastAPI + yt-dlp + React 19 + PyWebView
+          Glassmorphism YouTube Downloader UI • Python 3.12 + FastAPI + yt-dlp + React 19 + PyWebView
         </p>
       </footer>
     </div>

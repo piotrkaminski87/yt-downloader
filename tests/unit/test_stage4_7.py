@@ -388,3 +388,4 @@ class TestDownloaderProxyIntegration:
         # Clean up
         settings_manager._storage_path = orig_path
         tm.shutdown()
+

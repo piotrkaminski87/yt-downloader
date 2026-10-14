@@ -13,6 +13,8 @@ import {
   Gauge,
   FolderTree,
   Filter,
+  ArrowRight,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { api } from '../services/api';
 import {
@@ -62,6 +64,7 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
   const [splitChapters, setSplitChapters] = useState<boolean>(false);
   const [folderTemplate, setFolderTemplate] = useState<FolderOrganizationTemplate>('flat');
   const [bandwidthLimit, setBandwidthLimit] = useState<number | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
 
   // Disk Space Guard
   const [diskSpace, setDiskSpace] = useState<DiskSpaceResponse | null>(null);
@@ -235,17 +238,24 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
   const hasValidUrls = cleanedUrls.length > 0 || inputText.trim().length > 0;
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-6">
-      {/* Textarea Header */}
+    <div className="glass-panel rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden transition-all duration-300 hover:border-white/15 space-y-6">
+      {/* Subtle Specular Rim Light */}
+      <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent pointer-events-none" />
+
+      {/* Card Header & Fast Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-indigo-400" />
-            Bulk YouTube Link Importer
-          </h2>
-          <p className="text-xs text-slate-400 mt-1">
-            Paste links or drag &amp; drop a <code>.txt</code> / <code>.csv</code> file. Duplicate downloads from history are automatically flagged.
-          </p>
+        <div className="flex items-center gap-3">
+          <div className="p-2 rounded-xl bg-gradient-to-tr from-blue-600/20 to-violet-600/20 text-blue-400 border border-blue-500/20 shadow-inner">
+            <Sparkles className="w-5 h-5 text-blue-400" />
+          </div>
+          <div>
+            <h2 className="text-base font-semibold text-white tracking-tight flex items-center gap-2">
+              <span>Bulk YouTube Link Importer</span>
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Paste URLs or drop a <code>.txt</code> / <code>.csv</code> file. Duplicates are automatically detected.
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
@@ -259,21 +269,21 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg transition-colors"
+            className="glass-pill inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white rounded-xl transition-all duration-200 active:scale-95"
             title="Import links from .txt, .csv, or .md file"
           >
-            <UploadCloud className="w-3.5 h-3.5 text-indigo-400" />
-            Import File
+            <UploadCloud className="w-3.5 h-3.5 text-blue-400" />
+            <span>Import File</span>
           </button>
 
           <button
             type="button"
             onClick={() => cleanInputText(inputText)}
             disabled={!inputText.trim() || isCleaning}
-            className="inline-flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="glass-pill inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white rounded-xl transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed active:scale-95"
           >
-            <Wand2 className="w-3.5 h-3.5 text-indigo-400" />
-            {isCleaning ? 'Cleaning...' : 'Clean & Extract Links'}
+            <Wand2 className="w-3.5 h-3.5 text-blue-400" />
+            <span>{isCleaning ? 'Cleaning...' : 'Clean Links'}</span>
           </button>
         </div>
       </div>
@@ -283,8 +293,8 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className={`relative rounded-xl transition-all ${
-          isDragging ? 'ring-2 ring-indigo-500 bg-indigo-950/20' : ''
+        className={`relative rounded-2xl transition-all ${
+          isDragging ? 'ring-2 ring-blue-500 bg-blue-500/10' : ''
         }`}
       >
         <textarea
@@ -299,32 +309,32 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
           }}
           onPaste={handlePaste}
           rows={5}
-          placeholder="Paste YouTube links or drag and drop a .txt / .csv file here...&#10;e.g.&#10;https://www.youtube.com/watch?v=dQw4w9WgXcQ&#10;https://youtu.be/abcdefghijk"
-          className="w-full bg-slate-950 border border-slate-800 rounded-xl p-4 text-sm font-mono text-slate-200 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all resize-y"
+          placeholder="Paste one or multiple YouTube links here...&#10;https://www.youtube.com/watch?v=dQw4w9WgXcQ&#10;https://youtu.be/abcdefghijk"
+          className="w-full bg-[#030712]/70 border border-white/[0.08] focus:border-blue-500/60 focus:ring-4 focus:ring-blue-500/10 rounded-2xl p-4 text-xs sm:text-sm font-mono text-slate-200 placeholder-slate-600 focus:outline-none transition-all duration-200 resize-y shadow-inner backdrop-blur-md"
         />
 
         {/* Drag Overlay */}
         {isDragging && (
-          <div className="absolute inset-0 bg-slate-950/90 border-2 border-dashed border-indigo-500 rounded-xl flex flex-col items-center justify-center pointer-events-none z-10">
-            <UploadCloud className="w-10 h-10 text-indigo-400 animate-bounce mb-2" />
-            <p className="text-sm font-semibold text-slate-100">Drop your file to extract links</p>
+          <div className="absolute inset-0 bg-[#030712]/95 border-2 border-dashed border-blue-500 rounded-2xl flex flex-col items-center justify-center pointer-events-none z-10 backdrop-blur-md">
+            <UploadCloud className="w-10 h-10 text-blue-400 animate-bounce mb-2" />
+            <p className="text-sm font-semibold text-white">Drop your file to extract links</p>
             <p className="text-xs text-slate-400">Supports .txt, .csv, and .md files</p>
           </div>
         )}
 
         {/* Live Status Badge & Skip Duplicates Action */}
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
           {statusMessage && (
             <div className="flex items-center gap-2">
               {cleanedUrls.length > 0 ? (
-                <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium bg-emerald-950/40 border border-emerald-800/50 px-2.5 py-1 rounded-md">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  {statusMessage}
+                <span className="inline-flex items-center gap-1.5 text-emerald-300 font-medium bg-emerald-500/10 border border-emerald-500/25 px-3 py-1 rounded-full shadow-[0_0_15px_rgba(16,185,129,0.15)]">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>{statusMessage}</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 text-amber-400 font-medium bg-amber-950/40 border border-amber-800/50 px-2.5 py-1 rounded-md">
-                  <AlertCircle className="w-3.5 h-3.5" />
-                  {statusMessage}
+                <span className="inline-flex items-center gap-1.5 text-amber-300 font-medium bg-amber-500/10 border border-amber-500/25 px-3 py-1 rounded-full shadow-[0_0_15px_rgba(245,158,11,0.15)]">
+                  <AlertCircle className="w-3.5 h-3.5 text-amber-400" />
+                  <span>{statusMessage}</span>
                 </span>
               )}
             </div>
@@ -334,45 +344,45 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
             <button
               type="button"
               onClick={handleSkipDuplicates}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-amber-950/60 hover:bg-amber-900/60 text-amber-300 border border-amber-800/60 rounded-md transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 rounded-full transition-all shadow-[0_0_12px_rgba(245,158,11,0.15)]"
               title="Remove links that were already downloaded in previous sessions"
             >
               <Filter className="w-3.5 h-3.5" />
-              Skip {alreadyDownloadedUrls.length} Already Downloaded
+              <span>Skip {alreadyDownloadedUrls.length} Already Downloaded</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Primary Controls Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
-        {/* Mode Selector */}
+      {/* Primary Format & Quality Controls */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-1">
+        {/* Output Format Switcher */}
         <div>
           <label className="block text-xs font-medium text-slate-400 mb-1.5">Output Format</label>
-          <div className="grid grid-cols-2 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+          <div className="grid grid-cols-2 gap-1 bg-[#030712]/70 p-1 rounded-2xl border border-white/[0.08] backdrop-blur-md shadow-inner">
             <button
               type="button"
               onClick={() => setMode('mp3')}
-              className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-medium transition-all ${
+              className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-medium transition-all duration-200 ${
                 mode === 'mp3'
-                  ? 'bg-indigo-600 text-white shadow-md'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-[0_0_20px_rgba(59,130,246,0.35)]'
+                  : 'text-slate-400 hover:text-white hover:bg-white/[0.03]'
               }`}
             >
               <Music className="w-3.5 h-3.5" />
-              MP3 Audio
+              <span>MP3 Audio</span>
             </button>
             <button
               type="button"
               onClick={() => setMode('video')}
-              className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-medium transition-all ${
+              className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-medium transition-all duration-200 ${
                 mode === 'video'
-                  ? 'bg-indigo-600 text-white shadow-md'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-[0_0_20px_rgba(59,130,246,0.35)]'
+                  : 'text-slate-400 hover:text-white hover:bg-white/[0.03]'
               }`}
             >
               <Video className="w-3.5 h-3.5" />
-              MP4 Video
+              <span>MP4 Video</span>
             </button>
           </div>
         </div>
@@ -380,17 +390,17 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
         {/* Quality / Bitrate Selector */}
         <div>
           <label className="block text-xs font-medium text-slate-400 mb-1.5">
-            {mode === 'mp3' ? 'MP3 Quality & Bitrate' : 'Video Quality'}
+            {mode === 'mp3' ? 'MP3 Quality & Bitrate' : 'Video Resolution'}
           </label>
           {mode === 'mp3' ? (
             <select
               value={audioBitrate}
               onChange={(e) => setAudioBitrate(e.target.value as AudioBitrate)}
-              className="w-full bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+              className="w-full bg-[#030712]/80 border border-white/[0.08] text-slate-200 text-xs rounded-2xl p-2.5 focus:outline-none focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/20 backdrop-blur-md"
             >
               <option value="320">320 kbps (High Fidelity CBR)</option>
               <option value="192">192 kbps (Standard Quality CBR)</option>
-              <option value="128">128 kbps (Compact Size CBR)</option>
+              <option value="128">128 kbps (Compact CBR)</option>
               <option value="V0">V0 (~245 kbps Transparent VBR)</option>
               <option value="V2">V2 (~190 kbps Standard VBR)</option>
             </select>
@@ -398,167 +408,187 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
             <select
               value={videoQuality}
               onChange={(e) => setVideoQuality(e.target.value as VideoQuality)}
-              className="w-full bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+              className="w-full bg-[#030712]/80 border border-white/[0.08] text-slate-200 text-xs rounded-2xl p-2.5 focus:outline-none focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/20 backdrop-blur-md"
             >
-              <option value="best">Best Available</option>
+              <option value="best">Best Available (4K / 1440p / Source)</option>
               <option value="1080p">1080p Full HD</option>
               <option value="720p">720p HD</option>
             </select>
           )}
         </div>
 
-        {/* Output Directory Picker */}
+        {/* Download Location */}
         <div>
-          <label className="block text-xs font-medium text-slate-400 mb-1.5">Download Location</label>
+          <label className="block text-xs font-medium text-slate-400 mb-1.5">Destination Directory</label>
           <div className="flex gap-2">
             <input
               type="text"
               readOnly
-              value={outputFolder || 'Default: ~/Downloads/YT-Downloader'}
+              value={outputFolder || 'Default: ~/Downloads'}
               placeholder="Default Downloads folder"
-              className="w-full bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-xl px-3 py-2.5 truncate focus:outline-none"
+              className="w-full bg-[#030712]/80 border border-white/[0.08] text-slate-300 text-xs rounded-2xl px-3 py-2.5 truncate focus:outline-none backdrop-blur-md font-mono"
             />
             <button
               type="button"
               onClick={handleSelectFolder}
-              title="Browse folder via native desktop dialog"
-              className="px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl transition-colors flex items-center justify-center shrink-0"
+              title="Select folder via native OS file dialog"
+              className="px-3.5 glass-pill hover:bg-white/[0.08] text-slate-200 rounded-2xl transition-all duration-200 flex items-center justify-center shrink-0 active:scale-95"
             >
-              <Folder className="w-4 h-4 text-indigo-400" />
+              <Folder className="w-4 h-4 text-blue-400" />
             </button>
           </div>
         </div>
 
-        {/* Action Button */}
+        {/* Action Button - Glowing Blue Pill from Inspiration Screenshot */}
         <div className="flex flex-col justify-end">
           <button
             type="button"
             onClick={handleDownload}
             disabled={!hasValidUrls || isSubmitting}
-            className="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none"
+            className="glass-button-glow w-full py-2.5 px-5 text-white text-xs font-semibold rounded-2xl transition-all duration-300 flex items-center justify-center gap-2 tracking-wide disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none active:scale-[0.98]"
           >
             <Download className="w-4 h-4" />
-            {isSubmitting ? 'Starting Downloads...' : 'Download All Links'}
+            <span>{isSubmitting ? 'Starting...' : 'Download All Links'}</span>
+            <ArrowRight className="w-3.5 h-3.5 opacity-80" />
           </button>
         </div>
       </div>
 
-      {/* Advanced Settings Row: Organization Template & Bandwidth Throttling */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-        <div>
-          <label className="block text-xs font-medium text-slate-400 mb-1.5 flex items-center gap-1.5">
-            <FolderTree className="w-3.5 h-3.5 text-indigo-400" />
-            Subfolder Organization Template
-          </label>
-          <select
-            value={folderTemplate}
-            onChange={(e) => setFolderTemplate(e.target.value as FolderOrganizationTemplate)}
-            className="w-full bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-          >
-            <option value="flat">Flat (All files in target folder)</option>
-            <option value="by_uploader">By Channel / Uploader Subdirectory</option>
-            <option value="by_date">By Upload Date Subdirectory (YYYY-MM)</option>
-          </select>
-        </div>
+      {/* Advanced Settings Toggle & Drawer */}
+      <div className="pt-2 border-t border-white/[0.06]">
+        <button
+          type="button"
+          onClick={() => setShowAdvanced(!showAdvanced)}
+          className="text-xs font-medium text-slate-400 hover:text-white flex items-center gap-1.5 transition-colors py-1"
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5 text-blue-400" />
+          <span>{showAdvanced ? 'Hide Advanced Options' : 'Show Advanced Audio & Organization Options'}</span>
+        </button>
 
-        <div>
-          <label className="block text-xs font-medium text-slate-400 mb-1.5 flex items-center gap-1.5">
-            <Gauge className="w-3.5 h-3.5 text-indigo-400" />
-            Download Bandwidth Throttling
-          </label>
-          <select
-            value={bandwidthLimit !== null ? bandwidthLimit.toString() : 'unlimited'}
-            onChange={async (e) => {
-              const val = e.target.value === 'unlimited' ? null : parseInt(e.target.value, 10);
-              setBandwidthLimit(val);
-              try {
-                await api.updateBandwidthLimit(val);
-              } catch (err) {
-                console.warn('Failed updating bandwidth cap:', err);
-              }
-            }}
-            className="w-full bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-          >
-            <option value="unlimited">Unlimited (Maximum Connection Speed)</option>
-            <option value="10240">10 MB/s Throttling Limit</option>
-            <option value="5120">5 MB/s Throttling Limit</option>
-            <option value="2048">2 MB/s Throttling Limit</option>
-          </select>
-        </div>
-      </div>
+        {showAdvanced && (
+          <div className="mt-3 p-4 rounded-2xl border border-white/[0.06] bg-white/[0.015] backdrop-blur-md space-y-4 animate-in fade-in duration-200">
+            {/* Subfolders & Throttling */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1.5 flex items-center gap-1.5">
+                  <FolderTree className="w-3.5 h-3.5 text-blue-400" />
+                  <span>Subfolder Organization Template</span>
+                </label>
+                <select
+                  value={folderTemplate}
+                  onChange={(e) => setFolderTemplate(e.target.value as FolderOrganizationTemplate)}
+                  className="w-full bg-[#030712]/80 border border-white/[0.08] text-slate-200 text-xs rounded-xl p-2.5 focus:outline-none focus:border-blue-500/60"
+                >
+                  <option value="flat">Flat (All files in target folder)</option>
+                  <option value="by_uploader">By Channel / Uploader Subdirectory</option>
+                  <option value="by_date">By Upload Date Subdirectory (YYYY-MM)</option>
+                </select>
+              </div>
 
-      {/* Processing & Audio Quality Options Bar */}
-      <div className="pt-3 border-t border-slate-800/80 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs text-slate-300">
-        <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-          <label className="flex items-center gap-2 cursor-pointer select-none hover:text-white transition-colors">
-            <input
-              type="checkbox"
-              checked={embedMetadata}
-              onChange={(e) => setEmbedMetadata(e.target.checked)}
-              className="w-4 h-4 rounded bg-slate-950 border-slate-700 text-indigo-600 focus:ring-indigo-500/40 focus:ring-offset-0"
-            />
-            <span>Embed Cover Art &amp; ID3 Tags</span>
-          </label>
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1.5 flex items-center gap-1.5">
+                  <Gauge className="w-3.5 h-3.5 text-blue-400" />
+                  <span>Bandwidth Throttling Cap</span>
+                </label>
+                <select
+                  value={bandwidthLimit !== null ? bandwidthLimit.toString() : 'unlimited'}
+                  onChange={async (e) => {
+                    const val = e.target.value === 'unlimited' ? null : parseInt(e.target.value, 10);
+                    setBandwidthLimit(val);
+                    try {
+                      await api.updateBandwidthLimit(val);
+                    } catch (err) {
+                      console.warn('Failed updating bandwidth cap:', err);
+                    }
+                  }}
+                  className="w-full bg-[#030712]/80 border border-white/[0.08] text-slate-200 text-xs rounded-xl p-2.5 focus:outline-none focus:border-blue-500/60"
+                >
+                  <option value="unlimited">Unlimited (Maximum Connection Speed)</option>
+                  <option value="10240">10 MB/s Limit</option>
+                  <option value="5120">5 MB/s Limit</option>
+                  <option value="2048">2 MB/s Limit</option>
+                </select>
+              </div>
+            </div>
 
-          <label
-            className={`flex items-center gap-2 cursor-pointer select-none transition-colors ${
-              mode === 'mp3' ? 'hover:text-white' : 'opacity-40 cursor-not-allowed'
-            }`}
-            title={mode !== 'mp3' ? 'Audio normalization is only available in MP3 mode' : undefined}
-          >
-            <input
-              type="checkbox"
-              checked={normalizeAudio}
-              disabled={mode !== 'mp3'}
-              onChange={(e) => setNormalizeAudio(e.target.checked)}
-              className="w-4 h-4 rounded bg-slate-950 border-slate-700 text-indigo-600 focus:ring-indigo-500/40 focus:ring-offset-0 disabled:opacity-50"
-            />
-            <span>Normalize Volume (EBU R128)</span>
-          </label>
+            {/* Checkbox Toggles */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs text-slate-300 pt-1">
+              <label className="flex items-center gap-2 cursor-pointer select-none hover:text-white transition-colors">
+                <input
+                  type="checkbox"
+                  checked={embedMetadata}
+                  onChange={(e) => setEmbedMetadata(e.target.checked)}
+                  className="w-4 h-4 rounded bg-[#030712] border-white/20 text-blue-600 focus:ring-0"
+                />
+                <span>Embed ID3 &amp; Cover Art</span>
+              </label>
 
-          <label className="flex items-center gap-2 cursor-pointer select-none hover:text-white transition-colors">
-            <input
-              type="checkbox"
-              checked={removeSponsors}
-              onChange={(e) => setRemoveSponsors(e.target.checked)}
-              className="w-4 h-4 rounded bg-slate-950 border-slate-700 text-indigo-600 focus:ring-indigo-500/40 focus:ring-offset-0"
-            />
-            <span>Skip Intros/Sponsors (SponsorBlock)</span>
-          </label>
+              <label
+                className={`flex items-center gap-2 cursor-pointer select-none transition-colors ${
+                  mode === 'mp3' ? 'hover:text-white' : 'opacity-40 cursor-not-allowed'
+                }`}
+                title={mode !== 'mp3' ? 'Normalization is only available in MP3 mode' : undefined}
+              >
+                <input
+                  type="checkbox"
+                  checked={normalizeAudio}
+                  disabled={mode !== 'mp3'}
+                  onChange={(e) => setNormalizeAudio(e.target.checked)}
+                  className="w-4 h-4 rounded bg-[#030712] border-white/20 text-blue-600 focus:ring-0 disabled:opacity-40"
+                />
+                <span>Normalize (EBU R128)</span>
+              </label>
 
-          <label className="flex items-center gap-2 cursor-pointer select-none hover:text-white transition-colors">
-            <input
-              type="checkbox"
-              checked={splitChapters}
-              onChange={(e) => setSplitChapters(e.target.checked)}
-              className="w-4 h-4 rounded bg-slate-950 border-slate-700 text-indigo-600 focus:ring-indigo-500/40 focus:ring-offset-0"
-            />
-            <span>Split by YouTube Chapters</span>
-          </label>
-        </div>
+              <label className="flex items-center gap-2 cursor-pointer select-none hover:text-white transition-colors">
+                <input
+                  type="checkbox"
+                  checked={removeSponsors}
+                  onChange={(e) => setRemoveSponsors(e.target.checked)}
+                  className="w-4 h-4 rounded bg-[#030712] border-white/20 text-blue-600 focus:ring-0"
+                />
+                <span>Strip Sponsors (SponsorBlock)</span>
+              </label>
 
-        {/* Disk Space Indicator */}
-        {diskSpace && (
-          <div
-            className={`flex items-center gap-2 text-xs font-mono px-3 py-1.5 rounded-lg border self-start md:self-auto ${
-              diskSpace.free_mb < 500
-                ? 'bg-rose-950/40 text-rose-400 border-rose-800/50'
-                : diskSpace.free_mb < 2000
-                ? 'bg-amber-950/40 text-amber-400 border-amber-800/50'
-                : 'bg-slate-950 text-slate-400 border-slate-800'
-            }`}
-            title={`Storage location: ${diskSpace.path}`}
-          >
-            <HardDrive className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-            <span>
-              {diskSpace.free_mb < 1024
-                ? `${diskSpace.free_mb.toFixed(0)} MB Free`
-                : `${(diskSpace.free_mb / 1024).toFixed(1)} GB Free`}
-            </span>
-            <span className="text-slate-500 text-[10px]">({diskSpace.percent_free}% available)</span>
+              <label className="flex items-center gap-2 cursor-pointer select-none hover:text-white transition-colors">
+                <input
+                  type="checkbox"
+                  checked={splitChapters}
+                  onChange={(e) => setSplitChapters(e.target.checked)}
+                  className="w-4 h-4 rounded bg-[#030712] border-white/20 text-blue-600 focus:ring-0"
+                />
+                <span>Split Chapters to Tracks</span>
+              </label>
+            </div>
           </div>
         )}
       </div>
+
+      {/* Disk Space & Security Footnote */}
+      {diskSpace && (
+        <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
+          <div
+            className={`flex items-center gap-2 px-3 py-1 rounded-full border ${
+              diskSpace.free_mb < 500
+                ? 'bg-rose-500/10 text-rose-300 border-rose-500/30'
+                : diskSpace.free_mb < 2000
+                ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                : 'bg-white/[0.03] text-slate-400 border-white/[0.08]'
+            }`}
+            title={`Storage location: ${diskSpace.path}`}
+          >
+            <HardDrive className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+            <span>
+              {diskSpace.free_mb < 1024
+                ? `${diskSpace.free_mb.toFixed(0)} MB Free`
+                : `${(diskSpace.free_mb / 1024).toFixed(1)} GB Free Space`}
+            </span>
+          </div>
+
+          <span className="text-slate-500 font-mono hidden sm:inline">
+            Direct yt-dlp API • Local FFmpeg Conversion
+          </span>
+        </div>
+      )}
     </div>
   );
 };

@@ -276,3 +276,4 @@ class SecureSettingsManager:
 
 # Global singleton settings manager instance
 settings_manager = SecureSettingsManager()
+

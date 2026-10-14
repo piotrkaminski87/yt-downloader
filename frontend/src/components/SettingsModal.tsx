@@ -185,16 +185,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#030712]/80 backdrop-blur-xl animate-in fade-in duration-200">
+      <div className="glass-panel rounded-3xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-white/10 relative">
+        {/* Subtle Specular Rim */}
+        <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent pointer-events-none" />
+
         {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/80">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 flex items-center justify-center">
+        <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between bg-white/[0.02]">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600/20 to-violet-600/20 text-blue-400 border border-blue-500/25 flex items-center justify-center shadow-inner">
               <Settings className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-white">
+              <h2 className="text-sm font-semibold text-white tracking-tight">
                 Application Preferences & Security
               </h2>
               <p className="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
@@ -205,7 +208,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-colors"
+            className="text-slate-400 hover:text-white p-1.5 rounded-xl glass-pill hover:bg-white/[0.08] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -242,7 +245,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 value={proxyUrl}
                 onChange={(e) => setProxyUrl(e.target.value)}
                 placeholder="e.g. http://127.0.0.1:8080 or socks5://127.0.0.1:1080"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-indigo-500 font-mono"
+                className="w-full bg-[#030712]/80 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/20 font-mono backdrop-blur-md"
               />
               <p className="text-[11px] text-slate-500">
                 Used by yt-dlp to route video queries and bypass geographical region locks.
@@ -253,7 +256,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {/* Default Download Directory */}
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
-                <Folder className="w-3.5 h-3.5 text-indigo-400" />
+                <Folder className="w-3.5 h-3.5 text-blue-400" />
                 <span>Default Download Directory</span>
               </label>
               <div className="flex gap-2">
@@ -262,12 +265,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   value={defaultDownloadDir}
                   onChange={(e) => setDefaultDownloadDir(e.target.value)}
                   placeholder="Defaults to user Downloads/YouTube folder"
-                  className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-indigo-500 font-mono"
+                  className="flex-1 bg-[#030712]/80 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/20 font-mono backdrop-blur-md"
                 />
                 <button
                   type="button"
                   onClick={handleBrowseFolder}
-                  className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-xl border border-slate-700 transition-colors"
+                  className="px-3.5 py-2.5 glass-pill hover:bg-white/[0.08] text-slate-200 text-xs font-medium rounded-xl transition-all"
                 >
                   Browse...
                 </button>
@@ -287,7 +290,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       e.target.value as FolderOrganizationTemplate
                     )
                   }
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-[#030712]/80 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
                 >
                   <option value="flat">Flat (All files in target directory)</option>
                   <option value="by_uploader">By Uploader / Channel Name</option>
@@ -297,7 +300,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
-                  <Gauge className="w-3.5 h-3.5 text-indigo-400" />
+                  <Gauge className="w-3.5 h-3.5 text-blue-400" />
                   <span>Bandwidth Limit (KB/s)</span>
                 </label>
                 <input
@@ -307,7 +310,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   value={rateLimitKbps}
                   onChange={(e) => setRateLimitKbps(e.target.value)}
                   placeholder="Unlimited"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-[#030712]/80 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
                 />
               </div>
             </div>
@@ -323,7 +326,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onChange={(e) =>
                     setDefaultMode(e.target.value as DownloadMode)
                   }
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-[#030712]/80 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
                 >
                   <option value="mp3">Compressed MP3 Audio</option>
                   <option value="video">MP4 High Quality Video</option>
@@ -339,7 +342,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onChange={(e) =>
                     setDefaultAudioBitrate(e.target.value as AudioBitrate)
                   }
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-[#030712]/80 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
                 >
                   <option value="320">320 kbps (High Quality CBR)</option>
                   <option value="192">192 kbps (Standard CBR)</option>
@@ -358,7 +361,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onChange={(e) =>
                     setDefaultVideoQuality(e.target.value as VideoQuality)
                   }
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-[#030712]/80 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
                 >
                   <option value="1080p">1080p Full HD</option>
                   <option value="720p">720p HD</option>
@@ -368,7 +371,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             {/* Audio & Processing Toggles */}
-            <div className="border border-slate-800/80 rounded-xl p-4 bg-slate-950/40 space-y-3">
+            <div className="border border-white/[0.06] rounded-2xl p-4 bg-white/[0.015] backdrop-blur-md space-y-3">
               <h4 className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
                 Audio Processing & Metadata Defaults
               </h4>
@@ -378,7 +381,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     type="checkbox"
                     checked={embedMetadata}
                     onChange={(e) => setEmbedMetadata(e.target.checked)}
-                    className="rounded bg-slate-900 border-slate-700 text-indigo-600 focus:ring-0"
+                    className="w-4 h-4 rounded bg-[#030712] border-white/20 text-blue-600 focus:ring-0"
                   />
                   <span>Embed ID3v2 Tags & Cover Art</span>
                 </label>
@@ -387,7 +390,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     type="checkbox"
                     checked={normalizeAudio}
                     onChange={(e) => setNormalizeAudio(e.target.checked)}
-                    className="rounded bg-slate-900 border-slate-700 text-indigo-600 focus:ring-0"
+                    className="w-4 h-4 rounded bg-[#030712] border-white/20 text-blue-600 focus:ring-0"
                   />
                   <span>EBU R128 Loudness Normalization</span>
                 </label>
@@ -396,7 +399,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     type="checkbox"
                     checked={removeSponsors}
                     onChange={(e) => setRemoveSponsors(e.target.checked)}
-                    className="rounded bg-slate-900 border-slate-700 text-indigo-600 focus:ring-0"
+                    className="w-4 h-4 rounded bg-[#030712] border-white/20 text-blue-600 focus:ring-0"
                   />
                   <span>Remove Non-Music / Sponsor Segments</span>
                 </label>
@@ -405,7 +408,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     type="checkbox"
                     checked={splitChapters}
                     onChange={(e) => setSplitChapters(e.target.checked)}
-                    className="rounded bg-slate-900 border-slate-700 text-indigo-600 focus:ring-0"
+                    className="w-4 h-4 rounded bg-[#030712] border-white/20 text-blue-600 focus:ring-0"
                   />
                   <span>Split Video Chapters into Tracks</span>
                 </label>
@@ -415,12 +418,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="px-6 py-4 border-t border-slate-800 flex items-center justify-between bg-slate-900/80">
+        <div className="px-6 py-4 border-t border-white/[0.08] flex items-center justify-between bg-white/[0.02]">
           <button
             type="button"
             onClick={handleReset}
             disabled={isSaving || isLoading}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-950/30 border border-transparent hover:border-rose-800/40 rounded-xl transition-colors disabled:opacity-50"
+            className="flex items-center gap-1.5 px-3.5 py-2 text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 border border-rose-500/20 rounded-xl transition-colors disabled:opacity-40 active:scale-95"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset Defaults</span>
@@ -431,7 +434,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               type="button"
               onClick={onClose}
               disabled={isSaving}
-              className="px-4 py-2 text-xs font-medium text-slate-400 hover:text-white rounded-xl transition-colors"
+              className="px-4 py-2 text-xs font-medium text-slate-400 hover:text-white glass-pill hover:bg-white/[0.08] rounded-xl transition-all"
             >
               Cancel
             </button>
@@ -439,7 +442,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               type="submit"
               form="settings-form"
               disabled={isSaving || isLoading}
-              className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-xl shadow-lg shadow-indigo-600/30 transition-all disabled:opacity-50"
+              className="glass-button-glow flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white rounded-xl shadow-lg transition-all disabled:opacity-40 active:scale-95"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{isSaving ? 'Saving...' : 'Save Settings'}</span>
