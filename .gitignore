@@ -108,7 +108,8 @@ $RECYCLE.BIN/
 
 # IDE / Editor configuration
 .idea/
-.vscode/
+.vscode/*
+!.vscode/settings.json
 *.swp
 *.swo
 *~

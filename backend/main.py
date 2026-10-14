@@ -17,12 +17,12 @@ from pathlib import Path
 from typing import Any
 
 try:
-    import uvicorn
+    import uvicorn  # type: ignore[import-untyped, import-not-found]
 except ImportError:
     uvicorn = None  # type: ignore
 
 try:
-    import webview
+    import webview  # type: ignore[import-untyped, import-not-found]
 except ImportError:
     webview = None  # type: ignore
 
