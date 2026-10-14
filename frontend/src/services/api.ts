@@ -195,31 +195,63 @@ export const api = {
   },
 
   /**
-   * Native PyWebView Folder Dialog bridge.
+   * Native Folder Dialog bridge (PyWebView bridge + Local REST fallback).
    */
-  async selectFolder(): Promise<string | null> {
+  async selectFolder(initialPath?: string): Promise<string | null> {
     if (typeof window !== 'undefined' && window.pywebview?.api?.select_folder) {
       try {
-        return await window.pywebview.api.select_folder();
+        const result = await window.pywebview.api.select_folder();
+        if (result) return result;
       } catch (err) {
-        console.error('Failed invoking PyWebView select_folder:', err);
+        console.debug('PyWebView select_folder note, falling back to REST:', err);
       }
     }
+
+    // Local REST fallback (works seamlessly in browser & PyWebView)
+    try {
+      const endpoint = initialPath
+        ? `/api/system/select-folder?initial_dir=${encodeURIComponent(initialPath)}`
+        : '/api/system/select-folder';
+      const res = await request<{ selected_path: string | null; cancelled: boolean }>(
+        endpoint,
+        { method: 'POST' }
+      );
+      if (res && res.selected_path) {
+        return res.selected_path;
+      }
+    } catch (err) {
+      console.warn('REST select-folder failed:', err);
+    }
+
     return null;
   },
 
   /**
-   * Native PyWebView Open Folder bridge.
+   * Native Open Folder bridge (PyWebView bridge + Local REST fallback).
    */
   async openFolder(folderPath: string): Promise<boolean> {
     if (typeof window !== 'undefined' && window.pywebview?.api?.open_folder) {
       try {
-        return await window.pywebview.api.open_folder(folderPath);
+        const opened = await window.pywebview.api.open_folder(folderPath);
+        if (opened) return true;
       } catch (err) {
-        console.error('Failed invoking PyWebView open_folder:', err);
+        console.debug('PyWebView open_folder note, falling back to REST:', err);
       }
     }
-    return false;
+
+    try {
+      const res = await request<{ opened: boolean; path: string }>(
+        '/api/system/open-folder',
+        {
+          method: 'POST',
+          body: JSON.stringify({ path: folderPath }),
+        }
+      );
+      return Boolean(res?.opened);
+    } catch (err) {
+      console.warn('REST open-folder failed:', err);
+      return false;
+    }
   },
 
   /**

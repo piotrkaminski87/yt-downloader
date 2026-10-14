@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Download,
   Folder,
+  Loader2,
   Music,
   Video,
   Wand2,
@@ -58,6 +59,7 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
   const [videoQuality, setVideoQuality] = useState<VideoQuality>('1080p');
   const [audioBitrate, setAudioBitrate] = useState<AudioBitrate>('320');
   const [outputFolder, setOutputFolder] = useState<string>('');
+  const [isSelectingFolder, setIsSelectingFolder] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   // Audio, Metadata & Workflow Toggles
@@ -208,12 +210,19 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
   };
 
   /**
-   * Native PyWebView Folder Dialog selector.
+   * Native Folder Dialog selector with REST fallback.
    */
   const handleSelectFolder = async () => {
-    const selected = await api.selectFolder();
-    if (selected) {
-      setOutputFolder(selected);
+    setIsSelectingFolder(true);
+    try {
+      const selected = await api.selectFolder(outputFolder || undefined);
+      if (selected) {
+        setOutputFolder(selected);
+      }
+    } catch (err) {
+      console.error('Folder selection failed:', err);
+    } finally {
+      setIsSelectingFolder(false);
     }
   };
 
@@ -430,18 +439,23 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
           <div className="flex gap-2">
             <input
               type="text"
-              readOnly
-              value={outputFolder || t('bulkInput.defaultFolder')}
+              value={outputFolder}
+              onChange={(e) => setOutputFolder(e.target.value)}
               placeholder={t('bulkInput.defaultFolder')}
-              className="w-full bg-white dark:bg-[#030712]/80 border border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-300 text-xs rounded-2xl px-3 py-2.5 truncate focus:outline-none backdrop-blur-md font-mono"
+              className="w-full bg-white dark:bg-[#030712]/80 border border-slate-200 dark:border-white/[0.08] text-slate-800 dark:text-slate-200 text-xs rounded-2xl px-3 py-2.5 truncate focus:outline-none focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/20 backdrop-blur-md font-mono"
             />
             <button
               type="button"
               onClick={handleSelectFolder}
+              disabled={isSelectingFolder}
               title={t('bulkInput.folderDialogTooltip')}
-              className="px-3.5 glass-pill hover:bg-slate-200 dark:hover:bg-white/[0.08] text-slate-700 dark:text-slate-200 rounded-2xl transition-all duration-200 flex items-center justify-center shrink-0 active:scale-95"
+              className="px-3.5 glass-pill hover:bg-slate-200 dark:hover:bg-white/[0.08] text-slate-700 dark:text-slate-200 rounded-2xl transition-all duration-200 flex items-center justify-center shrink-0 active:scale-95 disabled:opacity-50"
             >
-              <Folder className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              {isSelectingFolder ? (
+                <Loader2 className="w-4 h-4 text-blue-600 dark:text-blue-400 animate-spin" />
+              ) : (
+                <Folder className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              )}
             </button>
           </div>
         </div>

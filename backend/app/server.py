@@ -22,7 +22,9 @@ from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
+import os
 import shutil
+import subprocess  # nosec B404
 
 import yt_dlp  # type: ignore[import-untyped, import-not-found]
 from fastapi.responses import JSONResponse
@@ -280,6 +282,85 @@ class DirectoryValidationResponse(BaseModel):
     resolved_path: str
 
 
+class FolderSelectResponse(BaseModel):
+    """Result of native OS folder selection dialog."""
+    selected_path: Optional[str] = None
+    cancelled: bool = False
+
+
+class FolderOpenRequest(BaseModel):
+    """Payload for opening directory in native file explorer."""
+    path: str = Field(..., description="Target directory path to reveal")
+
+
+class FolderOpenResponse(BaseModel):
+    """Result of opening directory in native file explorer."""
+    opened: bool
+    path: str
+
+
+def prompt_folder_dialog(initial_dir: Optional[str] = None) -> Optional[str]:
+    """Open native OS directory chooser dialog and return resolved path (OWASP ASVS V12)."""
+    # 1. Try tkinter (built into standard Python library on Windows/macOS/Linux)
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+
+        init_dir = None
+        if initial_dir and Path(initial_dir).is_dir():
+            init_dir = str(Path(initial_dir).resolve())
+
+        folder = filedialog.askdirectory(
+            initialdir=init_dir,
+            title="Select Destination Directory",
+        )
+        root.destroy()
+        if folder and Path(folder).is_dir():
+            resolved = str(Path(folder).resolve())
+            logger.info("Selected folder via native dialog: %s", resolved)
+            return resolved
+    except Exception as exc:
+        logger.debug("Native tkinter dialog note: %s", exc)
+
+    # 2. Fallback on Windows: PowerShell FolderBrowserDialog
+    if sys.platform == "win32":
+        try:
+            import subprocess  # nosec B404
+            ps_script = (
+                "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+                "Add-Type -AssemblyName System.Windows.Forms; "
+                "$dlg = New-Object System.Windows.Forms.FolderBrowserDialog; "
+                "$dlg.AutoUpgradeEnabled = $true; "
+                "$dlg.ShowNewFolderButton = $true; "
+                "$dlg.Description = 'Select Destination Directory'; "
+            )
+            if initial_dir and Path(initial_dir).is_dir():
+                escaped = str(Path(initial_dir).resolve()).replace("'", "''")
+                ps_script += f"$dlg.SelectedPath = '{escaped}'; "
+            ps_script += "if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.SelectedPath }"
+
+            res = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", ps_script],  # nosec B603 B607
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+            out = res.stdout.strip()
+            if out and Path(out).is_dir():
+                resolved = str(Path(out).resolve())
+                logger.info("Selected folder via PowerShell dialog: %s", resolved)
+                return resolved
+        except Exception as exc:
+            logger.debug("PowerShell FolderBrowserDialog note: %s", exc)
+
+    return None
+
+
 # ==============================================================================
 # Application Factory
 # ==============================================================================
@@ -456,6 +537,40 @@ def create_app(
             )
         except (PathTraversalError, StorageAccessError) as err:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err)) from err
+
+    @app.post("/api/system/select-folder", response_model=FolderSelectResponse)
+    @app.post("/api/v1/system/select-folder", response_model=FolderSelectResponse)
+    async def select_folder_endpoint(initial_dir: Optional[str] = None) -> FolderSelectResponse:
+        """Prompt user with native OS folder selection dialog."""
+        loop = asyncio.get_running_loop()
+        selected = await loop.run_in_executor(None, prompt_folder_dialog, initial_dir)
+        if selected:
+            return FolderSelectResponse(selected_path=selected, cancelled=False)
+        return FolderSelectResponse(selected_path=None, cancelled=True)
+
+    @app.post("/api/system/open-folder", response_model=FolderOpenResponse)
+    @app.post("/api/v1/system/open-folder", response_model=FolderOpenResponse)
+    async def open_folder_endpoint(payload: FolderOpenRequest) -> FolderOpenResponse:
+        """Safely open destination folder in OS File Explorer (OWASP ASVS V12)."""
+        target = payload.path.strip()
+        if not target:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing folder path.")
+        resolved = Path(target).resolve()
+        if not resolved.exists() or not resolved.is_dir():
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Folder not found: {target}")
+        try:
+            if sys.platform == "win32":
+                os.startfile(str(resolved))  # nosec B606
+            elif sys.platform == "darwin":
+                import subprocess  # nosec B404
+                subprocess.run(["open", str(resolved)], check=True)  # nosec B603 B607
+            else:
+                import subprocess  # nosec B404
+                subprocess.run(["xdg-open", str(resolved)], check=True)  # nosec B603 B607
+            return FolderOpenResponse(opened=True, path=str(resolved))
+        except Exception as exc:
+            logger.error("Failed opening folder %s: %s", resolved, exc)
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
 
     # --------------------------------------------------------------------------
     # REST Endpoints - URL Sanitization & Bulk Extraction (ASVS V5.1)

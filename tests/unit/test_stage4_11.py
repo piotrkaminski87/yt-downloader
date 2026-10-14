@@ -165,3 +165,75 @@ class TestThemeConfiguration:
         assert "I18nProvider" in i18n_content
         assert "useTranslation" in i18n_content
         assert "yt_app_lang" in i18n_content
+
+
+class TestFolderEndpoints:
+    """Verifies REST endpoints for folder selection dialog and folder opening."""
+
+    @pytest.fixture
+    def test_app(self, tmp_path: Path):
+        from starlette.testclient import TestClient
+        from backend.app.server import create_app
+        token = "secret-test-token-411"
+        app = create_app(session_token=token, allowed_download_roots=[tmp_path])
+        client = TestClient(app)
+        return client, token, tmp_path
+
+    def test_select_folder_requires_auth(self, test_app):
+        client, _, _ = test_app
+        resp = client.post("/api/system/select-folder")
+        assert resp.status_code == 403
+
+    def test_select_folder_success(self, test_app, monkeypatch):
+        client, token, tmp_path = test_app
+        target_dir = tmp_path / "Subfolder"
+        target_dir.mkdir(parents=True, exist_ok=True)
+
+        monkeypatch.setattr("backend.app.server.prompt_folder_dialog", lambda initial_dir=None: str(target_dir))
+
+        resp = client.post("/api/system/select-folder", headers={"X-App-Token": token})
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["cancelled"] is False
+        assert data["selected_path"] == str(target_dir.resolve())
+
+    def test_select_folder_cancelled(self, test_app, monkeypatch):
+        client, token, _ = test_app
+        monkeypatch.setattr("backend.app.server.prompt_folder_dialog", lambda initial_dir=None: None)
+
+        resp = client.post("/api/system/select-folder", headers={"X-App-Token": token})
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["cancelled"] is True
+        assert data["selected_path"] is None
+
+    def test_open_folder_endpoint(self, test_app, monkeypatch):
+        client, token, tmp_path = test_app
+        # 1. 403 without token
+        resp = client.post("/api/system/open-folder", json={"path": str(tmp_path)})
+        assert resp.status_code == 403
+
+        # 2. 404 on non-existent path
+        resp = client.post(
+            "/api/system/open-folder",
+            headers={"X-App-Token": token},
+            json={"path": str(tmp_path / "does_not_exist")},
+        )
+        assert resp.status_code == 404
+
+        # 3. 200 on valid folder
+        opened_target = None
+        def mock_startfile(p):
+            nonlocal opened_target
+            opened_target = p
+        monkeypatch.setattr("os.startfile", mock_startfile, raising=False)
+
+        resp = client.post(
+            "/api/system/open-folder",
+            headers={"X-App-Token": token},
+            json={"path": str(tmp_path)},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["opened"] is True
+
+

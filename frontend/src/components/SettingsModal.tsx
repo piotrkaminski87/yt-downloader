@@ -4,8 +4,9 @@ import {
   Settings,
   Shield,
   Folder,
-  Globe,
   Gauge,
+  Globe,
+  Loader2,
   CheckCircle2,
   AlertCircle,
   RotateCcw,
@@ -93,14 +94,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
+  const [isBrowsingFolder, setIsBrowsingFolder] = useState<boolean>(false);
+
   const handleBrowseFolder = async () => {
+    setIsBrowsingFolder(true);
     try {
-      const folder = await api.selectFolder();
+      const folder = await api.selectFolder(defaultDownloadDir || undefined);
       if (folder) {
         setDefaultDownloadDir(folder);
       }
     } catch (err) {
       console.error('Folder selection failed:', err);
+    } finally {
+      setIsBrowsingFolder(false);
     }
   };
 
@@ -272,9 +278,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <button
                   type="button"
                   onClick={handleBrowseFolder}
-                  className="px-3.5 py-2.5 glass-pill hover:bg-slate-200 dark:hover:bg-white/[0.08] text-slate-700 dark:text-slate-200 text-xs font-medium rounded-xl transition-all"
+                  disabled={isBrowsingFolder}
+                  className="px-3.5 py-2.5 glass-pill hover:bg-slate-200 dark:hover:bg-white/[0.08] text-slate-700 dark:text-slate-200 text-xs font-medium rounded-xl transition-all disabled:opacity-50 flex items-center gap-1.5"
                 >
-                  {t('common.browse')}
+                  {isBrowsingFolder && (
+                    <Loader2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 animate-spin" />
+                  )}
+                  <span>{t('common.browse')}</span>
                 </button>
               </div>
             </div>
