@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, getWebSocketUrl } from '../services/api';
 import {
   DownloadMode,
+  FolderOrganizationTemplate,
   GlobalProgress,
   TaskProgress,
   WebSocketProgressMessage,
@@ -139,6 +140,9 @@ export function useDownloadManager() {
       embed_metadata?: boolean;
       normalize_audio?: boolean;
       remove_sponsors?: boolean;
+      split_chapters?: boolean;
+      folder_template?: FolderOrganizationTemplate;
+      rate_limit_kbps?: number | null;
     }
   ) => {
     const res = await api.enqueueBatch({
@@ -149,6 +153,9 @@ export function useDownloadManager() {
       embed_metadata: options?.embed_metadata,
       normalize_audio: options?.normalize_audio,
       remove_sponsors: options?.remove_sponsors,
+      split_chapters: options?.split_chapters,
+      folder_template: options?.folder_template,
+      rate_limit_kbps: options?.rate_limit_kbps,
     });
 
     // Optimistically merge newly enqueued tasks

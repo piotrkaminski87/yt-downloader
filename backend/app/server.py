@@ -33,14 +33,18 @@ from backend.app.config import Settings, get_default_download_roots, settings
 from backend.app.downloader import task_manager
 from backend.app.schemas import (
     AudioBitrate,
+    BandwidthLimitRequest,
+    BandwidthLimitResponse,
     BatchCreateTasksRequest,
     BatchCreateTasksResponse,
     BatchPreviewRequest,
     BatchPreviewResponse,
     CreateDownloadTaskRequest,
     DiskSpaceResponse,
+    FolderOrganizationTemplate,
     GlobalProgress,
     PreviewItem,
+    SanitizedUrlItem,
     SanitizeUrlsRequest,
     SanitizeUrlsResponse,
     TaskCancelResponse,
@@ -442,11 +446,31 @@ def create_app(
     @app.post("/api/sanitize-urls", response_model=SanitizeUrlsResponse)
     @app.post("/api/v1/sanitize-urls", response_model=SanitizeUrlsResponse)
     async def sanitize_urls_endpoint(payload: SanitizeUrlsRequest) -> SanitizeUrlsResponse:
-        """Extract, sanitize, normalize, and deduplicate YouTube URLs from freeform text."""
+        """Extract, sanitize, normalize, and deduplicate YouTube URLs from freeform text, cross-referencing history."""
         result = extract_and_sanitize_youtube_urls(payload.raw_text)
+        valid_urls = result["valid_urls"]
+        discarded_count = result["discarded_count"]
+
+        from backend.app.history import history_manager
+        from backend.app.url_sanitizer import parse_youtube_video_id
+
+        items: List[SanitizedUrlItem] = []
+        already_downloaded_urls: List[str] = []
+
+        for u in valid_urls:
+            parsed = urllib.parse.urlsplit(u)
+            vid = parse_youtube_video_id(parsed) or ""
+            is_dl = history_manager.is_downloaded(vid) if vid else False
+            items.append(SanitizedUrlItem(url=u, video_id=vid, already_downloaded=is_dl))
+            if is_dl:
+                already_downloaded_urls.append(u)
+
         return SanitizeUrlsResponse(
-            valid_urls=result["valid_urls"],
-            discarded_count=result["discarded_count"],
+            valid_urls=valid_urls,
+            discarded_count=discarded_count,
+            items=items,
+            already_downloaded_count=len(already_downloaded_urls),
+            already_downloaded_urls=already_downloaded_urls,
         )
 
     @app.post("/api/preview-batch", response_model=BatchPreviewResponse)
@@ -571,10 +595,10 @@ def create_app(
         video_quality = VideoQuality.P1080
         audio_bitrate = AudioBitrate.B320
         if payload.quality:
-            q_clean = payload.quality.strip().lower()
-            if q_clean in {"720p", "1080p", "best"}:
-                video_quality = VideoQuality(q_clean)
-            if q_clean in {"128", "192", "320"}:
+            q_clean = payload.quality.strip().upper()
+            if q_clean in {"720P", "1080P", "BEST"}:
+                video_quality = VideoQuality(payload.quality.strip().lower())
+            if q_clean in {"128", "192", "320", "V0", "V2"}:
                 audio_bitrate = AudioBitrate(q_clean)
 
         enqueued_tasks: List[TaskProgress] = []
@@ -590,6 +614,9 @@ def create_app(
                     embed_metadata=payload.embed_metadata,
                     normalize_audio=payload.normalize_audio,
                     remove_sponsors=payload.remove_sponsors,
+                    split_chapters=payload.split_chapters,
+                    folder_template=payload.folder_template,
+                    rate_limit_kbps=payload.rate_limit_kbps,
                 )
                 task = task_manager.enqueue_task(task_req)
                 enqueued_tasks.append(task)
@@ -674,6 +701,49 @@ def create_app(
             else "Task is already in a terminal state (completed, failed, or previously cancelled)."
         )
         return TaskCancelResponse(task_id=task_id, cancelled=cancelled, message=msg)
+
+    # --------------------------------------------------------------------------
+    # REST Endpoints - Bandwidth Throttling (ASVS V14)
+    # --------------------------------------------------------------------------
+
+    @app.patch("/api/settings/bandwidth", response_model=BandwidthLimitResponse)
+    @app.patch("/api/v1/settings/bandwidth", response_model=BandwidthLimitResponse)
+    async def update_bandwidth_limit(payload: BandwidthLimitRequest) -> BandwidthLimitResponse:
+        """Update active global download bandwidth throttling limit in KB/s (0 or None for unlimited)."""
+        task_manager.set_global_rate_limit(payload.rate_limit_kbps)
+        return BandwidthLimitResponse(
+            rate_limit_kbps=task_manager.get_global_rate_limit(),
+            status="ok",
+        )
+
+    @app.get("/api/settings/bandwidth", response_model=BandwidthLimitResponse)
+    @app.get("/api/v1/settings/bandwidth", response_model=BandwidthLimitResponse)
+    async def get_bandwidth_limit() -> BandwidthLimitResponse:
+        """Fetch active global download bandwidth throttling limit in KB/s."""
+        return BandwidthLimitResponse(
+            rate_limit_kbps=task_manager.get_global_rate_limit(),
+            status="ok",
+        )
+
+    # --------------------------------------------------------------------------
+    # REST Endpoints - Download History & Duplicate Registry (ASVS V12)
+    # --------------------------------------------------------------------------
+
+    @app.get("/api/history")
+    @app.get("/api/v1/history")
+    async def get_download_history(limit: int = 100, offset: int = 0) -> Dict[str, Any]:
+        """Fetch historical completed downloads."""
+        from backend.app.history import history_manager
+        records = history_manager.get_history(limit=limit, offset=offset)
+        return {"records": records, "count": len(records)}
+
+    @app.delete("/api/history")
+    @app.delete("/api/v1/history")
+    async def clear_download_history() -> Dict[str, Any]:
+        """Purge all download history records."""
+        from backend.app.history import history_manager
+        history_manager.clear_history()
+        return {"cleared": True, "status": "ok"}
 
     # --------------------------------------------------------------------------
     # WebSocket Endpoints - Real-time Progress Streaming (ASVS V13)

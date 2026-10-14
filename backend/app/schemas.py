@@ -55,10 +55,19 @@ class VideoQuality(str, Enum):
 
 
 class AudioBitrate(str, Enum):
-    """MP3 compression bitrates in kbps."""
+    """MP3 compression bitrates in kbps or VBR quality presets."""
     B128 = "128"
     B192 = "192"
     B320 = "320"
+    V0 = "V0"
+    V2 = "V2"
+
+
+class FolderOrganizationTemplate(str, Enum):
+    """Output subfolder organization template types."""
+    FLAT = "flat"
+    BY_UPLOADER = "by_uploader"
+    BY_DATE = "by_date"
 
 
 def validate_youtube_url(raw_url: str) -> str:
@@ -176,6 +185,26 @@ class CreateDownloadTaskRequest(BaseModel):
         default=False,
         description="Filter and remove sponsor, intro, and outro segments using SponsorBlock",
     )
+    split_chapters: bool = Field(
+        default=False,
+        description="Split multi-chapter videos into separate numbered tracks inside a subfolder",
+    )
+    folder_template: FolderOrganizationTemplate = Field(
+        default=FolderOrganizationTemplate.FLAT,
+        description="Subfolder organization template (flat, by_uploader, by_date)",
+    )
+    rate_limit_kbps: Optional[int] = Field(
+        default=None,
+        ge=0,
+        description="Bandwidth download limit in KB/s (None for unlimited)",
+    )
+
+    @field_validator("audio_bitrate", mode="before")
+    @classmethod
+    def normalize_audio_bitrate(cls, v: Any) -> Any:
+        if isinstance(v, str) and v.upper() in {"V0", "V2"}:
+            return v.upper()
+        return v
 
     @field_validator("url")
     @classmethod
@@ -209,6 +238,9 @@ class TaskProgress(BaseModel):
     embed_metadata: bool = True
     normalize_audio: bool = False
     remove_sponsors: bool = False
+    split_chapters: bool = False
+    folder_template: FolderOrganizationTemplate = FolderOrganizationTemplate.FLAT
+    rate_limit_kbps: Optional[int] = None
     created_at: float
     updated_at: float
 
@@ -233,10 +265,20 @@ class SanitizeUrlsRequest(BaseModel):
     raw_text: str = Field(..., description="Arbitrary text containing one or more YouTube URLs")
 
 
+class SanitizedUrlItem(BaseModel):
+    """Details of a single sanitized YouTube URL including duplicate history match."""
+    url: str
+    video_id: str
+    already_downloaded: bool = False
+
+
 class SanitizeUrlsResponse(BaseModel):
     """Result of bulk URL extraction and sanitization."""
     valid_urls: List[str]
     discarded_count: int
+    items: List[SanitizedUrlItem] = Field(default_factory=list)
+    already_downloaded_count: int = 0
+    already_downloaded_urls: List[str] = Field(default_factory=list)
 
 
 class BatchCreateTasksRequest(BaseModel):
@@ -248,7 +290,7 @@ class BatchCreateTasksRequest(BaseModel):
     mode: DownloadMode = Field(default=DownloadMode.MP3, description="Target format (mp3 or video)")
     quality: Optional[str] = Field(
         default=None,
-        description="Quality setting: video resolution ('720p', '1080p', 'best') or MP3 bitrate ('128', '192', '320')",
+        description="Quality setting: video resolution ('720p', '1080p', 'best') or MP3 bitrate ('128', '192', '320', 'V0', 'V2')",
     )
     output_dir: Optional[str] = Field(
         default=None,
@@ -266,6 +308,34 @@ class BatchCreateTasksRequest(BaseModel):
         default=False,
         description="Filter and remove sponsor, intro, and outro segments using SponsorBlock",
     )
+    split_chapters: bool = Field(
+        default=False,
+        description="Split multi-chapter videos into separate numbered tracks inside a subfolder",
+    )
+    folder_template: FolderOrganizationTemplate = Field(
+        default=FolderOrganizationTemplate.FLAT,
+        description="Subfolder organization template (flat, by_uploader, by_date)",
+    )
+    rate_limit_kbps: Optional[int] = Field(
+        default=None,
+        ge=0,
+        description="Bandwidth download limit in KB/s (None for unlimited)",
+    )
+
+
+class BandwidthLimitRequest(BaseModel):
+    """Payload to adjust runtime global download bandwidth throttling."""
+    rate_limit_kbps: Optional[int] = Field(
+        default=None,
+        ge=0,
+        description="Global bandwidth throttling cap in KB/s. Set to None or 0 for unlimited.",
+    )
+
+
+class BandwidthLimitResponse(BaseModel):
+    """Response containing active bandwidth throttling configuration."""
+    rate_limit_kbps: Optional[int] = None
+    status: str = "ok"
 
 
 class BatchCreateTasksResponse(BaseModel):

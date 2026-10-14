@@ -30,6 +30,9 @@ export const App: React.FC = () => {
       embed_metadata?: boolean;
       normalize_audio?: boolean;
       remove_sponsors?: boolean;
+      split_chapters?: boolean;
+      folder_template?: any;
+      rate_limit_kbps?: number | null;
     }
   ) => {
     setIsSubmitting(true);

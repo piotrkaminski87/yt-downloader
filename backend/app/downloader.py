@@ -16,6 +16,7 @@ import shutil
 import sys
 import threading
 import time
+import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -29,6 +30,7 @@ from backend.app.schemas import (
     AudioBitrate,
     CreateDownloadTaskRequest,
     DownloadMode,
+    FolderOrganizationTemplate,
     GlobalProgress,
     TaskProgress,
     TaskStatus,
@@ -71,6 +73,18 @@ class TaskManager:
         self._temp_files: Dict[str, List[Path]] = {}
         self._lock = threading.RLock()
         self._last_broadcast_time: Dict[str, float] = {}
+        self._global_rate_limit_kbps: Optional[int] = None
+
+    def set_global_rate_limit(self, limit_kbps: Optional[int]) -> None:
+        """Configure runtime global download bandwidth throttling limit in KB/s."""
+        with self._lock:
+            self._global_rate_limit_kbps = limit_kbps if (limit_kbps and limit_kbps > 0) else None
+        logger.info("Updated global bandwidth limit to %s KB/s", self._global_rate_limit_kbps)
+
+    def get_global_rate_limit(self) -> Optional[int]:
+        """Fetch active global download bandwidth throttling limit in KB/s."""
+        with self._lock:
+            return self._global_rate_limit_kbps
 
     def set_allowed_roots(self, roots: Optional[List[Path | str]]) -> None:
         """Configure custom allowed roots for directory allowlisting."""
@@ -202,6 +216,12 @@ class TaskManager:
                 video_quality=task.video_quality,
                 audio_bitrate=task.audio_bitrate,
                 target_dir=task.target_dir,
+                embed_metadata=task.embed_metadata,
+                normalize_audio=task.normalize_audio,
+                remove_sponsors=task.remove_sponsors,
+                split_chapters=task.split_chapters,
+                folder_template=task.folder_template,
+                rate_limit_kbps=task.rate_limit_kbps,
             )
 
             cancel_event = threading.Event()
@@ -257,6 +277,12 @@ class TaskManager:
             audio_bitrate=request.audio_bitrate,
             status=TaskStatus.QUEUED,
             target_dir=str(resolved_dir),
+            embed_metadata=request.embed_metadata,
+            normalize_audio=request.normalize_audio,
+            remove_sponsors=request.remove_sponsors,
+            split_chapters=request.split_chapters,
+            folder_template=request.folder_template,
+            rate_limit_kbps=request.rate_limit_kbps,
             created_at=now,
             updated_at=now,
         )
@@ -358,6 +384,26 @@ class TaskManager:
                 # Mark completed if not already marked or cancelled
                 self._mark_completed(task_id)
 
+                # Record into download history registry (OWASP ASVS V12)
+                try:
+                    from backend.app.history import history_manager
+                    from backend.app.url_sanitizer import parse_youtube_video_id
+                    parsed_url = urllib.parse.urlsplit(request.url)
+                    vid = parse_youtube_video_id(parsed_url)
+                    if vid:
+                        with self._lock:
+                            fin_task = self._tasks.get(task_id)
+                            out_path = (fin_task.output_path if fin_task else None) or str(output_dir)
+                            title_val = fin_task.title if fin_task else None
+                        history_manager.record_download(
+                            video_id=vid,
+                            mode=request.mode.value,
+                            file_path=out_path,
+                            title=title_val,
+                        )
+                except Exception as hist_err:
+                    logger.debug("Failed recording task in download history: %s", hist_err)
+
         except DownloadCancelledException:
             logger.info("Download cancelled for task %s", task_id)
             self._cleanup_partial_files(task_id)
@@ -384,8 +430,26 @@ class TaskManager:
         ffmpeg_path: Optional[Path],
     ) -> Dict[str, Any]:
         """Construct secure, hardened yt-dlp parameter dictionary."""
-        # Output template: restrict and sanitize filenames (ASVS V12)
-        outtmpl = str(output_dir / "%(title)s [%(id)s].%(ext)s")
+        # Safe organization template
+        if request.folder_template == FolderOrganizationTemplate.BY_UPLOADER:
+            sub_part = "%(uploader,channel|Unknown)s"
+        elif request.folder_template == FolderOrganizationTemplate.BY_DATE:
+            sub_part = "%(upload_date>%Y-%m|Unknown)s"
+        else:
+            sub_part = None
+
+        if sub_part:
+            target_base = output_dir / sub_part
+        else:
+            target_base = output_dir
+
+        if request.split_chapters:
+            outtmpl: Any = {
+                "default": str(target_base / "%(title)s [%(id)s].%(ext)s"),
+                "chapter": str(target_base / "%(title)s" / "%(section_number)02d - %(section_title)s.%(ext)s"),
+            }
+        else:
+            outtmpl = str(target_base / "%(title)s [%(id)s].%(ext)s")
 
         ydl_opts: Dict[str, Any] = {
             "outtmpl": outtmpl,
@@ -408,6 +472,11 @@ class TaskManager:
             "postprocessor_hooks": [lambda d: self._postprocessor_hook(task_id, d, cancel_event)],
         }
 
+        # Dynamic bandwidth throttling (bytes/sec)
+        effective_rate_limit = request.rate_limit_kbps or self._global_rate_limit_kbps
+        if effective_rate_limit and effective_rate_limit > 0:
+            ydl_opts["ratelimit"] = effective_rate_limit * 1024
+
         # Point explicitly to verified FFmpeg binary/directory if available
         if ffmpeg_path:
             ydl_opts["ffmpeg_location"] = str(ffmpeg_path.parent if os.name == "nt" else ffmpeg_path)
@@ -415,15 +484,24 @@ class TaskManager:
         if request.mode == DownloadMode.MP3:
             # MP3 Extraction & libmp3lame compression pipeline
             ydl_opts["format"] = "bestaudio/best"
+
+            if request.audio_bitrate in {AudioBitrate.V0, AudioBitrate.V2}:
+                vbr_q = "0" if request.audio_bitrate == AudioBitrate.V0 else "2"
+                preferred_quality = vbr_q
+                extract_audio_args = ["-codec:a", "libmp3lame", "-q:a", vbr_q]
+            else:
+                preferred_quality = request.audio_bitrate.value
+                extract_audio_args = ["-codec:a", "libmp3lame"]
+
             postprocessors: List[Dict[str, Any]] = [
                 {
                     "key": "FFmpegExtractAudio",
                     "preferredcodec": "mp3",
-                    "preferredquality": request.audio_bitrate.value,
+                    "preferredquality": preferred_quality,
                     "nopostoverwrites": False,
                 }
             ]
-            extract_audio_args = ["-codec:a", "libmp3lame"]
+
             if request.normalize_audio:
                 # EBU R128 loudness normalization
                 extract_audio_args.extend(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11"])
@@ -447,6 +525,13 @@ class TaskManager:
                     "when": "pre_process",
                 })
 
+            # Chapter Splitting
+            if request.split_chapters:
+                postprocessors.append({
+                    "key": "FFmpegSplitChapters",
+                    "force_keyframes": False,
+                })
+
             ydl_opts["postprocessors"] = postprocessors
             ydl_opts["postprocessor_args"] = postprocessor_args
         else:
@@ -466,6 +551,11 @@ class TaskManager:
                     "key": "SponsorBlock",
                     "categories": ["sponsor", "intro", "outro", "selfpromo", "preview", "music_offtopic"],
                     "when": "pre_process",
+                })
+            if request.split_chapters:
+                video_postprocessors.append({
+                    "key": "FFmpegSplitChapters",
+                    "force_keyframes": False,
                 })
             if video_postprocessors:
                 ydl_opts["postprocessors"] = video_postprocessors

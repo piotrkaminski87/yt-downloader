@@ -1,4 +1,5 @@
 import {
+  BandwidthLimitResponse,
   BatchCreateTasksRequest,
   BatchCreateTasksResponse,
   BatchPreviewResponse,
@@ -224,6 +225,39 @@ export const api = {
     return request<BatchPreviewResponse>('/api/preview-batch', {
       method: 'POST',
       body: JSON.stringify({ raw_text }),
+    });
+  },
+
+  /**
+   * Update runtime global bandwidth throttling limit in KB/s.
+   */
+  async updateBandwidthLimit(rate_limit_kbps: number | null): Promise<BandwidthLimitResponse> {
+    return request<BandwidthLimitResponse>('/api/settings/bandwidth', {
+      method: 'PATCH',
+      body: JSON.stringify({ rate_limit_kbps }),
+    });
+  },
+
+  /**
+   * Query active global bandwidth throttling limit.
+   */
+  async getBandwidthLimit(): Promise<BandwidthLimitResponse> {
+    return request<BandwidthLimitResponse>('/api/settings/bandwidth');
+  },
+
+  /**
+   * Fetch historical completed downloads registry.
+   */
+  async getHistory(limit: number = 100, offset: number = 0): Promise<{ records: any[]; count: number }> {
+    return request<{ records: any[]; count: number }>(`/api/history?limit=${limit}&offset=${offset}`);
+  },
+
+  /**
+   * Purge download history records.
+   */
+  async clearHistory(): Promise<{ cleared: boolean; status: string }> {
+    return request<{ cleared: boolean; status: string }>('/api/history', {
+      method: 'DELETE',
     });
   },
 };

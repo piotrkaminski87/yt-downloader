@@ -10,7 +10,9 @@ export type DownloadMode = 'video' | 'mp3';
 
 export type VideoQuality = '720p' | '1080p' | 'best';
 
-export type AudioBitrate = '128' | '192' | '320';
+export type AudioBitrate = '128' | '192' | '320' | 'V0' | 'V2';
+
+export type FolderOrganizationTemplate = 'flat' | 'by_uploader' | 'by_date';
 
 export interface TaskProgress {
   task_id: string;
@@ -30,6 +32,9 @@ export interface TaskProgress {
   error_message?: string | null;
   output_path?: string | null;
   target_dir?: string | null;
+  split_chapters?: boolean;
+  folder_template?: FolderOrganizationTemplate;
+  rate_limit_kbps?: number | null;
   created_at: number;
   updated_at: number;
 }
@@ -45,9 +50,18 @@ export interface GlobalProgress {
   overall_eta_seconds?: number | null;
 }
 
+export interface SanitizedUrlItem {
+  url: string;
+  video_id: string;
+  already_downloaded: boolean;
+}
+
 export interface SanitizeUrlsResponse {
   valid_urls: string[];
   discarded_count: number;
+  items?: SanitizedUrlItem[];
+  already_downloaded_count?: number;
+  already_downloaded_urls?: string[];
 }
 
 export interface BatchCreateTasksRequest {
@@ -58,6 +72,14 @@ export interface BatchCreateTasksRequest {
   embed_metadata?: boolean;
   normalize_audio?: boolean;
   remove_sponsors?: boolean;
+  split_chapters?: boolean;
+  folder_template?: FolderOrganizationTemplate;
+  rate_limit_kbps?: number | null;
+}
+
+export interface BandwidthLimitResponse {
+  rate_limit_kbps: number | null;
+  status: string;
 }
 
 export interface DiskSpaceResponse {

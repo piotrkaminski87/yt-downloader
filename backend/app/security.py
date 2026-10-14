@@ -363,3 +363,70 @@ def assert_binary_integrity(
         raise BinaryIntegrityError(
             f"Binary integrity check failed for '{binary_path}'. File may be compromised or missing."
         )
+
+
+def resolve_organization_subdir(
+    base_dir: Path | str,
+    template: Any,
+    uploader: Optional[str] = None,
+    upload_date: Optional[str] = None,
+) -> Path:
+    """Safely resolve an organization subdirectory path for downloads.
+
+    Enforces OWASP ASVS V12:
+    - Normalizes template string to FolderOrganizationTemplate enum.
+    - Sanitizes subfolder name components to strip path traversal sequences and reserved characters.
+    - Strictly verifies that the resolved path is a subpath of base_dir (is_relative_to).
+    - Raises PathTraversalError if traversal or breakout is attempted.
+
+    Args:
+        base_dir: Root output directory.
+        template: FolderOrganizationTemplate enum or string ('flat', 'by_uploader', 'by_date').
+        uploader: Channel / uploader name (used for BY_UPLOADER).
+        upload_date: Video upload date string (used for BY_DATE).
+
+    Returns:
+        Resolved Path inside base_dir.
+
+    Raises:
+        PathTraversalError: If traversal attempt or directory escape is detected.
+        SecurityError: If template name is invalid.
+    """
+    from backend.app.schemas import FolderOrganizationTemplate
+
+    base_path = Path(base_dir).resolve()
+
+    if isinstance(template, str):
+        try:
+            template = FolderOrganizationTemplate(template.lower().strip())
+        except ValueError:
+            raise SecurityError(
+                f"Invalid organization template '{template}'. Allowed templates: {[t.value for t in FolderOrganizationTemplate]}"
+            )
+
+    if template == FolderOrganizationTemplate.FLAT:
+        return base_path
+
+    if template == FolderOrganizationTemplate.BY_UPLOADER:
+        raw_name = uploader.strip() if (uploader and uploader.strip()) else "Unknown_Uploader"
+        sanitized_name = sanitize_filename(raw_name)
+        if not sanitized_name or sanitized_name == "download":
+            sanitized_name = "Unknown_Uploader"
+        target_dir = (base_path / sanitized_name).resolve()
+    elif template == FolderOrganizationTemplate.BY_DATE:
+        raw_name = upload_date.strip() if (upload_date and upload_date.strip()) else "Unknown_Date"
+        sanitized_name = sanitize_filename(raw_name)
+        if not sanitized_name or sanitized_name == "download":
+            sanitized_name = "Unknown_Date"
+        target_dir = (base_path / sanitized_name).resolve()
+    else:
+        raise SecurityError(f"Unsupported organization template: {template}")
+
+    # Strict OWASP ASVS V12 relative path enforcement
+    if not target_dir.is_relative_to(base_path):
+        raise PathTraversalError(
+            f"Directory traversal detected in organization template '{template}': "
+            f"Target path '{target_dir}' escapes base directory '{base_path}'."
+        )
+
+    return target_dir

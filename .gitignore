@@ -83,6 +83,11 @@ dist-ssr/
 logs/
 *.pid
 *.seed
+*.db
+*.sqlite
+*.sqlite3
+data/
+!data/.gitkeep
 
 # ==============================================================================
 # Operating System & IDE Files
