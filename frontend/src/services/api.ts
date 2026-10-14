@@ -82,8 +82,11 @@ export function getApiBaseUrl(): string {
   if (typeof window === 'undefined') return '';
   const port = getBackendPort();
 
-  // If running in standalone browser dev mode without Vite proxy, target loopback directly
+  // If running on Vite dev server (port 5173), target the actual backend port directly
   if (window.location.port === '5173') {
+    if (port && port !== 5173) {
+      return `http://127.0.0.1:${port}`;
+    }
     return ''; // Uses Vite proxy
   }
 
@@ -99,6 +102,9 @@ export function getWebSocketUrl(): string {
   const port = getBackendPort();
 
   if (typeof window !== 'undefined' && window.location.port === '5173') {
+    if (port && port !== 5173) {
+      return `ws://127.0.0.1:${port}/ws/progress?token=${encodeURIComponent(token)}`;
+    }
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     return `${protocol}//127.0.0.1:5173/ws/progress?token=${encodeURIComponent(token)}`;
   }

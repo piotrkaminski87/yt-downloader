@@ -220,10 +220,10 @@ def bootstrap_server(
     # 3. Generate or validate cryptographically secure per-session token
     token = session_token if session_token else generate_session_token(32)
 
-    # 4. Binary integrity verification for ffmpeg if configured (ASVS V10 & V14)
-    if settings.FFMPEG_EXPECTED_SHA256:
-        ffmpeg_bin = settings.ffmpeg_path
-        if ffmpeg_bin.exists():
+    # 4. Binary integrity check for ffmpeg (ASVS V10 & V14)
+    ffmpeg_bin = settings.ffmpeg_path
+    if ffmpeg_bin.exists():
+        if settings.FFMPEG_EXPECTED_SHA256:
             if not verify_binary_integrity(ffmpeg_bin, settings.FFMPEG_EXPECTED_SHA256):
                 logger.critical(
                     "Startup aborted: ffmpeg.exe binary integrity verification failed! (ASVS V10 & V14)"
@@ -231,10 +231,12 @@ def bootstrap_server(
                 sys.exit(1)
             logger.info("ffmpeg.exe integrity verified successfully (SHA-256 matched)")
         else:
-            logger.warning(
-                "ffmpeg.exe not found at %s. Ensure binary is verified before extraction.",
-                ffmpeg_bin,
-            )
+            logger.info("ffmpeg.exe located at: %s", ffmpeg_bin)
+    else:
+        logger.warning(
+            "ffmpeg.exe not found at '%s'. Note: MP3 audio extraction/compression will be disabled until placed in bin/, but the UI and URL sanitizer can be previewed.",
+            ffmpeg_bin,
+        )
 
     # 5. Local TLS/HTTPS certificate setup if SSL mode is active
     cert_path: Path | None = None
