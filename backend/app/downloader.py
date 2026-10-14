@@ -19,7 +19,7 @@ import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 from uuid import uuid4
 
 import psutil
@@ -60,10 +60,10 @@ class TaskManager:
     def __init__(
         self,
         max_concurrent_downloads: int = 3,
-        allowed_roots: Optional[List[Path | str]] = None,
+        allowed_roots: Optional[Sequence[Path | str]] = None,
     ) -> None:
         self._max_workers = max_concurrent_downloads
-        self._allowed_roots = allowed_roots
+        self._allowed_roots = list(allowed_roots) if allowed_roots is not None else None
         self._executor = ThreadPoolExecutor(
             max_workers=self._max_workers,
             thread_name_prefix="yt-dlp-worker",
@@ -86,9 +86,9 @@ class TaskManager:
         with self._lock:
             return self._global_rate_limit_kbps
 
-    def set_allowed_roots(self, roots: Optional[List[Path | str]]) -> None:
+    def set_allowed_roots(self, roots: Optional[Sequence[Path | str]]) -> None:
         """Configure custom allowed roots for directory allowlisting."""
-        self._allowed_roots = roots
+        self._allowed_roots = list(roots) if roots is not None else None
 
     def get_task(self, task_id: str) -> Optional[TaskProgress]:
         """Fetch the current state of a task by ID."""

@@ -15,7 +15,7 @@ import re
 import secrets
 import shutil
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import Any, Optional, Sequence
 
 from backend.app.config import get_default_download_roots
 

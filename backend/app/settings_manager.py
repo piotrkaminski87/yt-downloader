@@ -22,7 +22,7 @@ logger = logging.getLogger("yt_downloader.settings")
 
 # Detect Windows DPAPI availability
 try:
-    import win32crypt
+    import win32crypt  # type: ignore[import-untyped, import-not-found]
     HAS_DPAPI = sys.platform == "win32"
 except ImportError:
     win32crypt = None

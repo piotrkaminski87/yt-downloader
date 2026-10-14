@@ -24,7 +24,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.middleware.cors import CORSMiddleware
 import shutil
 
-import yt_dlp
+import yt_dlp  # type: ignore[import-untyped, import-not-found]
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -491,7 +491,7 @@ def create_app(
         urls_to_preview = valid_urls[:50]
         items: List[PreviewItem] = []
 
-        ydl_opts = {
+        ydl_opts: Any = {
             "extract_flat": "in_playlist",
             "skip_download": True,
             "quiet": True,

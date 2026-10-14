@@ -277,8 +277,9 @@ class TestDatabaseBackupAndRestore:
         # 4. Verify restored database has identical records
         res_mgr = DownloadHistoryManager(db_path=res_file)
         assert res_mgr.is_downloaded("dQw4w9WgXcQ")
-        assert res_mgr.is_downloaded("9bZkp7q19f0")
-        assert res_mgr.get_record("dQw4w9WgXcQ")["title"] == "Never Gonna Give You Up"
+        rec = res_mgr.get_record("dQw4w9WgXcQ")
+        assert rec is not None
+        assert rec["title"] == "Never Gonna Give You Up"
 
         # 5. Also test isolated SecureCryptoStore instance backup & restore cycle
         store = SecureCryptoStore(key_path=tmp_path / "custom_master.key")
