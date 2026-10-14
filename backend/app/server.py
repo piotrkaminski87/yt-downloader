@@ -8,6 +8,7 @@ Standards:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import socket
 import sys
@@ -24,6 +25,13 @@ from pydantic import BaseModel, Field
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from backend.app.config import Settings, settings
+from backend.app.downloader import task_manager
+from backend.app.schemas import (
+    CreateDownloadTaskRequest,
+    TaskCancelResponse,
+    TaskListResponse,
+    TaskProgress,
+)
 from backend.app.security import (
     PathTraversalError,
     SecurityError,
@@ -31,6 +39,7 @@ from backend.app.security import (
     validate_download_directory,
     verify_app_token,
 )
+from backend.app.ws import ws_manager
 
 logger = logging.getLogger("yt_downloader.server")
 
@@ -149,7 +158,7 @@ class AppTokenAuthMiddleware:
                 logger.warning("Rejected unauthorized HTTP request without valid X-App-Token header")
                 response = JSONResponse(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    content={"detail": "Forbidden: Missing or invalid X-App-Token header."},
+                    content={"detail": "Forbidden: Invalid or missing X-App-Token header."},
                 )
                 await response(scope, receive, send)
                 return
@@ -238,15 +247,21 @@ def create_app(
         Configured FastAPI application instance.
     """
     cfg = app_settings or settings
+    if allowed_download_roots is not None:
+        task_manager.set_allowed_roots(allowed_download_roots)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+        # Register the running asyncio event loop with ws_manager for thread-safe cross-thread dispatch
+        loop = asyncio.get_running_loop()
+        ws_manager.set_event_loop(loop)
         logger.info(
-            "FastAPI secure desktop backend started (Loopback: %s, PID: %d)",
+            "FastAPI secure desktop backend started (Loopback: %s, Port: %d)",
             cfg.HOST,
-            Path(__file__).stat().st_mtime,
+            cfg.PORT,
         )
         yield
+        task_manager.shutdown()
         logger.info("FastAPI secure desktop backend stopped")
 
     app = FastAPI(
@@ -276,10 +291,11 @@ def create_app(
     app.add_middleware(AppTokenAuthMiddleware, session_token=session_token)
 
     # --------------------------------------------------------------------------
-    # REST Endpoints
+    # REST Endpoints - System & Diagnostics
     # --------------------------------------------------------------------------
 
     @app.get("/api/v1/health", response_model=HealthResponse)
+    @app.get("/api/health", response_model=HealthResponse)
     async def health_check() -> HealthResponse:
         """Health check endpoint protected by X-App-Token."""
         return HealthResponse(
@@ -290,6 +306,7 @@ def create_app(
         )
 
     @app.get("/api/v1/system/info", response_model=SystemInfoResponse)
+    @app.get("/api/system/info", response_model=SystemInfoResponse)
     async def system_info() -> SystemInfoResponse:
         """System diagnostics endpoint protected by X-App-Token."""
         return SystemInfoResponse(
@@ -302,6 +319,7 @@ def create_app(
         )
 
     @app.post("/api/v1/system/validate-directory", response_model=DirectoryValidationResponse)
+    @app.post("/api/system/validate-directory", response_model=DirectoryValidationResponse)
     async def validate_directory_endpoint(
         payload: DirectoryValidationRequest,
     ) -> DirectoryValidationResponse:
@@ -319,14 +337,92 @@ def create_app(
             ) from err
 
     # --------------------------------------------------------------------------
-    # WebSocket Endpoints
+    # REST Endpoints - Download Tasks & Queue Management (OWASP ASVS V5 & V12)
     # --------------------------------------------------------------------------
 
-    @app.websocket("/ws")
-    async def websocket_endpoint(websocket: WebSocket) -> None:
-        """Secure bidirectional event stream for download progress and notifications."""
-        await websocket.accept()
+    @app.post(
+        "/api/tasks",
+        response_model=TaskProgress,
+        status_code=status.HTTP_201_CREATED,
+    )
+    @app.post(
+        "/api/v1/tasks",
+        response_model=TaskProgress,
+        status_code=status.HTTP_201_CREATED,
+    )
+    async def create_download_task(payload: CreateDownloadTaskRequest) -> TaskProgress:
+        """Enqueue a new YouTube download or MP3 extraction task (ASVS V5 & V12)."""
         try:
+            return task_manager.enqueue_task(payload)
+        except PathTraversalError as err:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Target directory validation failed: {err}",
+            ) from err
+        except ValueError as err:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(err),
+            ) from err
+        except Exception as err:
+            logger.error("Failed to enqueue download task: %s", err, exc_info=True)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Internal error enqueuing download task.",
+            ) from err
+
+    @app.get("/api/tasks", response_model=TaskListResponse)
+    @app.get("/api/v1/tasks", response_model=TaskListResponse)
+    async def list_download_tasks() -> TaskListResponse:
+        """Fetch current snapshots of all registered download tasks."""
+        return TaskListResponse(tasks=task_manager.get_all_tasks())
+
+    @app.get("/api/tasks/{task_id}", response_model=TaskProgress)
+    @app.get("/api/v1/tasks/{task_id}", response_model=TaskProgress)
+    async def get_download_task(task_id: str) -> TaskProgress:
+        """Fetch details and current progress of a specific task."""
+        task = task_manager.get_task(task_id)
+        if not task:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Task '{task_id}' not found.",
+            )
+        return task
+
+    @app.delete("/api/tasks/{task_id}", response_model=TaskCancelResponse)
+    @app.delete("/api/v1/tasks/{task_id}", response_model=TaskCancelResponse)
+    async def cancel_download_task(task_id: str) -> TaskCancelResponse:
+        """Cancel a queued or active download task."""
+        task = task_manager.get_task(task_id)
+        if not task:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Task '{task_id}' not found.",
+            )
+
+        cancelled = task_manager.cancel_task(task_id)
+        msg = (
+            "Task cancelled successfully."
+            if cancelled
+            else "Task is already in a terminal state (completed, failed, or previously cancelled)."
+        )
+        return TaskCancelResponse(task_id=task_id, cancelled=cancelled, message=msg)
+
+    # --------------------------------------------------------------------------
+    # WebSocket Endpoints - Real-time Progress Streaming (ASVS V13)
+    # --------------------------------------------------------------------------
+
+    async def _handle_progress_websocket(websocket: WebSocket) -> None:
+        """Internal handler managing WebSocket client connection and event lifecycle."""
+        await ws_manager.connect(websocket)
+        try:
+            # Immediately send initial snapshot of all tasks to new subscriber
+            tasks = task_manager.get_all_tasks()
+            await websocket.send_json({
+                "event": "snapshot",
+                "tasks": [t.model_dump() for t in tasks],
+            })
+
             while True:
                 data = await websocket.receive_json()
                 msg_type = data.get("type", "")
@@ -339,9 +435,20 @@ def create_app(
                         "timestamp": time.time(),
                     })
         except WebSocketDisconnect:
-            logger.info("WebSocket client disconnected normally")
+            await ws_manager.disconnect(websocket)
         except Exception as err:
-            logger.error("WebSocket unhandled exception: %s", err)
-            await websocket.close(code=1011)
+            logger.error("WebSocket unhandled connection error: %s", err)
+            await ws_manager.disconnect(websocket)
+
+    @app.websocket("/ws/progress")
+    async def progress_websocket_endpoint(websocket: WebSocket) -> None:
+        """Primary real-time per-file download progress WebSocket stream."""
+        await _handle_progress_websocket(websocket)
+
+    @app.websocket("/ws")
+    async def general_websocket_endpoint(websocket: WebSocket) -> None:
+        """General bidirectional WebSocket stream (alias to /ws/progress)."""
+        await _handle_progress_websocket(websocket)
 
     return app
+

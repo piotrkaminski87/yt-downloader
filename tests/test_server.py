@@ -122,6 +122,8 @@ class TestWebSocketAuth:
     def test_websocket_authorized_with_token(self, client: TestClient, test_token: str) -> None:
         """WebSocket connection with valid token header connects and receives messages."""
         with client.websocket_connect(f"/ws?token={test_token}") as ws:
+            snapshot = ws.receive_json()
+            assert snapshot.get("event") == "snapshot"
             ws.send_json({"type": "ping"})
             reply = ws.receive_json()
             assert reply["type"] == "pong"
@@ -132,3 +134,4 @@ class TestWebSocketAuth:
         with pytest.raises(Exception):
             with client.websocket_connect("/ws?token=invalid_forged_token") as ws:
                 ws.send_json({"type": "ping"})
+

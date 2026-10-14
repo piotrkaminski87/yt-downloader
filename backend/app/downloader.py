@@ -1,0 +1,546 @@
+"""Concurrent Download & MP3 Compression Engine using yt-dlp and FFmpeg.
+
+Security Standards:
+- Direct Python API invocation of yt-dlp (STRICTLY PROHIBITS subprocess(shell=True) - ASVS V5).
+- Enforces yt-dlp security flags: restrictfilenames, windowsfilenames, noplaylist.
+- Binary integrity verification for bin/ffmpeg.exe before execution (ASVS V10 & V14).
+- Path Traversal prevention on target directories (ASVS V12).
+- Structured error handling preventing internal stack trace leaks (ASVS V7).
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import shutil
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+from uuid import uuid4
+
+import yt_dlp
+
+from backend.app.config import settings
+from backend.app.schemas import (
+    AudioBitrate,
+    CreateDownloadTaskRequest,
+    DownloadMode,
+    TaskProgress,
+    TaskStatus,
+    VideoQuality,
+)
+from backend.app.security import (
+    BinaryIntegrityError,
+    PathTraversalError,
+    assert_binary_integrity,
+    validate_download_directory,
+    verify_binary_integrity,
+)
+from backend.app.ws import ws_manager
+
+logger = logging.getLogger("yt_downloader.downloader")
+
+
+class DownloadCancelledException(Exception):
+    """Raised when a download task is cancelled by the user."""
+
+
+class TaskManager:
+    """Thread-safe queue manager and concurrent execution engine for YouTube downloads."""
+
+    def __init__(
+        self,
+        max_concurrent_downloads: int = 3,
+        allowed_roots: Optional[List[Path | str]] = None,
+    ) -> None:
+        self._max_workers = max_concurrent_downloads
+        self._allowed_roots = allowed_roots
+        self._executor = ThreadPoolExecutor(
+            max_workers=self._max_workers,
+            thread_name_prefix="yt-dlp-worker",
+        )
+        self._tasks: Dict[str, TaskProgress] = {}
+        self._cancel_events: Dict[str, threading.Event] = {}
+        self._temp_files: Dict[str, List[Path]] = {}
+        self._lock = threading.Lock()
+        self._last_broadcast_time: Dict[str, float] = {}
+
+    def set_allowed_roots(self, roots: Optional[List[Path | str]]) -> None:
+        """Configure custom allowed roots for directory allowlisting."""
+        self._allowed_roots = roots
+
+    def get_task(self, task_id: str) -> Optional[TaskProgress]:
+        """Fetch the current state of a task by ID."""
+        with self._lock:
+            task = self._tasks.get(task_id)
+            return task.model_copy() if task else None
+
+    def get_all_tasks(self) -> List[TaskProgress]:
+        """Fetch current snapshots of all registered tasks."""
+        with self._lock:
+            return [task.model_copy() for task in self._tasks.values()]
+
+    def cancel_task(self, task_id: str) -> bool:
+        """Request immediate cancellation of a queued or actively downloading task."""
+        with self._lock:
+            task = self._tasks.get(task_id)
+            cancel_event = self._cancel_events.get(task_id)
+
+            if not task:
+                return False
+
+            if task.status in {TaskStatus.COMPLETED, TaskStatus.ERROR, TaskStatus.CANCELLED}:
+                return False
+
+            if cancel_event:
+                cancel_event.set()
+
+            task.status = TaskStatus.CANCELLED
+            task.updated_at = time.time()
+            task_copy = task.model_copy()
+
+        logger.info("Task %s flagged for cancellation", task_id)
+        ws_manager.broadcast_sync({
+            "event": "task_cancelled",
+            "task": task_copy.model_dump(),
+        })
+        return True
+
+    def enqueue_task(self, request: CreateDownloadTaskRequest) -> TaskProgress:
+        """Validate destination path, instantiate task, and submit to bounded ThreadPool."""
+        now = time.time()
+        task_id = str(uuid4())
+
+        # Validate download directory against allowlisted roots (ASVS V12)
+        raw_target_dir = request.target_dir or str(settings.default_download_dir)
+        try:
+            resolved_dir = validate_download_directory(
+                raw_target_dir,
+                allowed_roots=self._allowed_roots,
+            )
+            resolved_dir.mkdir(parents=True, exist_ok=True)
+        except PathTraversalError as err:
+            logger.warning("Rejected task submission due to path traversal: %s", err)
+            raise
+
+        # Initialize task progress object
+        task = TaskProgress(
+            task_id=task_id,
+            url=request.url,
+            mode=request.mode,
+            video_quality=request.video_quality,
+            audio_bitrate=request.audio_bitrate,
+            status=TaskStatus.QUEUED,
+            created_at=now,
+            updated_at=now,
+        )
+
+        cancel_event = threading.Event()
+
+        with self._lock:
+            self._tasks[task_id] = task
+            self._cancel_events[task_id] = cancel_event
+            self._temp_files[task_id] = []
+            self._last_broadcast_time[task_id] = 0.0
+
+        # Broadcast initial QUEUED state
+        ws_manager.broadcast_sync({
+            "event": "task_update",
+            "task": task.model_dump(),
+        })
+
+        # Submit to bounded thread pool
+        self._executor.submit(
+            self._execute_download,
+            task_id=task_id,
+            request=request,
+            output_dir=resolved_dir,
+            cancel_event=cancel_event,
+        )
+
+        logger.info("Enqueued task %s (%s, %s)", task_id, request.mode.value, request.url)
+        return task
+
+    def _execute_download(
+        self,
+        task_id: str,
+        request: CreateDownloadTaskRequest,
+        output_dir: Path,
+        cancel_event: threading.Event,
+    ) -> None:
+        """Worker thread entry point executing direct yt-dlp API call."""
+        if cancel_event.is_set():
+            self._mark_cancelled(task_id)
+            return
+
+        # 1. Transition to DOWNLOADING state
+        self._update_task_status(task_id, TaskStatus.DOWNLOADING)
+
+        # 2. Verify FFmpeg binary integrity if MP3 conversion is selected (ASVS V10 & V14)
+        ffmpeg_executable = settings.ffmpeg_path
+        if request.mode == DownloadMode.MP3:
+            if settings.FFMPEG_EXPECTED_SHA256:
+                if not ffmpeg_executable.exists():
+                    self._mark_error(
+                        task_id,
+                        f"FFmpeg binary not found at '{ffmpeg_executable}'. MP3 extraction unavailable.",
+                    )
+                    return
+                try:
+                    assert_binary_integrity(ffmpeg_executable, settings.FFMPEG_EXPECTED_SHA256)
+                    logger.info("Verified FFmpeg binary integrity for task %s", task_id)
+                except BinaryIntegrityError as err:
+                    logger.critical("FFmpeg integrity check failed for task %s: %s", task_id, err)
+                    self._mark_error(task_id, "FFmpeg binary failed cryptographic integrity check.")
+                    return
+
+        # 3. Configure yt-dlp options (STRICTLY via Python API - NO shell=True)
+        ydl_opts = self._build_ydl_options(
+            task_id=task_id,
+            request=request,
+            output_dir=output_dir,
+            cancel_event=cancel_event,
+            ffmpeg_path=ffmpeg_executable if ffmpeg_executable.exists() else None,
+        )
+
+        # 4. Execute download with defensive exception handling (ASVS V7)
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(request.url, download=True)
+                
+                # Update final metadata if available
+                if info:
+                    with self._lock:
+                        task = self._tasks.get(task_id)
+                        if task:
+                            task.title = info.get("title") or task.title
+                            task.thumbnail = info.get("thumbnail") or task.thumbnail
+                            task.format_label = info.get("format") or task.format_label
+
+                # Mark completed if not already marked or cancelled
+                self._mark_completed(task_id)
+
+        except DownloadCancelledException:
+            logger.info("Download cancelled for task %s", task_id)
+            self._cleanup_partial_files(task_id)
+            self._mark_cancelled(task_id)
+
+        except yt_dlp.utils.DownloadError as err:
+            logger.error("yt-dlp download error for task %s: %s", task_id, err, exc_info=False)
+            self._cleanup_partial_files(task_id)
+            # Sanitize error message to prevent leaking internal paths or stack traces (ASVS V7)
+            clean_msg = self._sanitize_error_message(str(err))
+            self._mark_error(task_id, clean_msg)
+
+        except Exception as err:
+            logger.error("Unexpected error in download worker for task %s: %s", task_id, err, exc_info=True)
+            self._cleanup_partial_files(task_id)
+            self._mark_error(task_id, "An unexpected error occurred during processing.")
+
+    def _build_ydl_options(
+        self,
+        task_id: str,
+        request: CreateDownloadTaskRequest,
+        output_dir: Path,
+        cancel_event: threading.Event,
+        ffmpeg_path: Optional[Path],
+    ) -> Dict[str, Any]:
+        """Construct secure, hardened yt-dlp parameter dictionary."""
+        # Output template: restrict and sanitize filenames (ASVS V12)
+        outtmpl = str(output_dir / "%(title)s [%(id)s].%(ext)s")
+
+        ydl_opts: Dict[str, Any] = {
+            "outtmpl": outtmpl,
+            "quiet": True,
+            "no_warnings": True,
+            # Security Hardening Flags
+            "restrictfilenames": True,   # Restrict filenames to ASCII only, no spaces or special chars
+            "windowsfilenames": True,    # Enforce Windows-compatible filename limitations
+            "noplaylist": request.noplaylist,
+            # Progress & Event Hooks
+            "progress_hooks": [lambda d: self._progress_hook(task_id, d, cancel_event, request.mode)],
+            "postprocessor_hooks": [lambda d: self._postprocessor_hook(task_id, d, cancel_event)],
+        }
+
+        # Point explicitly to verified FFmpeg binary/directory if available
+        if ffmpeg_path:
+            ydl_opts["ffmpeg_location"] = str(ffmpeg_path.parent if os.name == "nt" else ffmpeg_path)
+
+        if request.mode == DownloadMode.MP3:
+            # MP3 Extraction & libmp3lame compression pipeline
+            ydl_opts["format"] = "bestaudio/best"
+            ydl_opts["postprocessors"] = [
+                {
+                    "key": "FFmpegExtractAudio",
+                    "preferredcodec": "mp3",
+                    "preferredquality": request.audio_bitrate.value,
+                    "nopostoverwrites": False,
+                }
+            ]
+            ydl_opts["postprocessor_args"] = {
+                "ExtractAudio": ["-codec:a", "libmp3lame"]
+            }
+        else:
+            # Video mode with resolution selection
+            if request.video_quality == VideoQuality.P720:
+                ydl_opts["format"] = "bestvideo[height<=720]+bestaudio/best[height<=720]/best"
+            elif request.video_quality == VideoQuality.P1080:
+                ydl_opts["format"] = "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"
+            else:
+                ydl_opts["format"] = "bestvideo+bestaudio/best"
+
+        return ydl_opts
+
+    def _progress_hook(
+        self,
+        task_id: str,
+        d: Dict[str, Any],
+        cancel_event: threading.Event,
+        mode: DownloadMode,
+    ) -> None:
+        """Callback invoked by yt-dlp as data chunks are received."""
+        if cancel_event.is_set():
+            raise DownloadCancelledException("User requested cancellation.")
+
+        status = d.get("status")
+        now = time.time()
+
+        # Track filename for cleanup if cancelled
+        filename = d.get("filename")
+        if filename:
+            with self._lock:
+                file_path = Path(filename)
+                if file_path not in self._temp_files[task_id]:
+                    self._temp_files[task_id].append(file_path)
+
+        if status == "downloading":
+            downloaded = d.get("downloaded_bytes", 0)
+            total = d.get("total_bytes") or d.get("total_bytes_estimate")
+            speed = d.get("speed")
+            eta = d.get("eta")
+
+            percent = 0.0
+            if total and total > 0:
+                percent = min(100.0, max(0.0, (downloaded / total) * 100.0))
+
+            info_dict = d.get("info_dict", {})
+            title = info_dict.get("title")
+            thumbnail = info_dict.get("thumbnail")
+            format_label = info_dict.get("format")
+
+            # Throttle WebSocket progress broadcasts (max 10 updates/sec per task)
+            last_time = self._last_broadcast_time.get(task_id, 0.0)
+            should_broadcast = (now - last_time) >= 0.1
+
+            with self._lock:
+                task = self._tasks.get(task_id)
+                if not task or task.status == TaskStatus.CANCELLED:
+                    return
+
+                task.status = TaskStatus.DOWNLOADING
+                task.progress_percent = round(percent, 2)
+                task.downloaded_bytes = downloaded
+                task.total_bytes = total
+                task.speed_bps = speed
+                task.eta_seconds = int(eta) if eta is not None else None
+                task.updated_at = now
+                if title:
+                    task.title = title
+                if thumbnail:
+                    task.thumbnail = thumbnail
+                if format_label:
+                    task.format_label = format_label
+
+                task_copy = task.model_copy()
+
+            if should_broadcast:
+                self._last_broadcast_time[task_id] = now
+                ws_manager.broadcast_sync({
+                    "event": "task_update",
+                    "task": task_copy.model_dump(),
+                })
+
+        elif status == "finished":
+            with self._lock:
+                task = self._tasks.get(task_id)
+                if not task or task.status == TaskStatus.CANCELLED:
+                    return
+
+                # If mode is MP3, the file now proceeds to FFmpeg compression
+                if mode == DownloadMode.MP3:
+                    task.status = TaskStatus.COMPRESSING_MP3
+                    task.progress_percent = 99.0
+                else:
+                    task.progress_percent = 100.0
+                    task.status = TaskStatus.COMPLETED
+
+                task.updated_at = now
+                task_copy = task.model_copy()
+
+            ws_manager.broadcast_sync({
+                "event": "task_update",
+                "task": task_copy.model_dump(),
+            })
+
+    def _postprocessor_hook(
+        self,
+        task_id: str,
+        d: Dict[str, Any],
+        cancel_event: threading.Event,
+    ) -> None:
+        """Callback invoked by yt-dlp post-processors (FFmpeg conversion)."""
+        if cancel_event.is_set():
+            raise DownloadCancelledException("User requested cancellation.")
+
+        status = d.get("status")
+        pp = d.get("postprocessor", "")
+        now = time.time()
+
+        if status == "started" and "ExtractAudio" in pp:
+            with self._lock:
+                task = self._tasks.get(task_id)
+                if not task or task.status == TaskStatus.CANCELLED:
+                    return
+                task.status = TaskStatus.COMPRESSING_MP3
+                task.updated_at = now
+                task_copy = task.model_copy()
+
+            ws_manager.broadcast_sync({
+                "event": "task_update",
+                "task": task_copy.model_dump(),
+            })
+
+        elif status == "finished":
+            output_file = d.get("filepath") or d.get("filename")
+            with self._lock:
+                task = self._tasks.get(task_id)
+                if not task or task.status == TaskStatus.CANCELLED:
+                    return
+                task.status = TaskStatus.COMPLETED
+                task.progress_percent = 100.0
+                if output_file:
+                    task.output_path = str(output_file)
+                task.updated_at = now
+                task_copy = task.model_copy()
+
+            ws_manager.broadcast_sync({
+                "event": "task_completed",
+                "task": task_copy.model_dump(),
+            })
+
+    def _update_task_status(self, task_id: str, new_status: TaskStatus) -> None:
+        """Update task lifecycle state and broadcast event."""
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if not task:
+                return
+            task.status = new_status
+            task.updated_at = time.time()
+            task_copy = task.model_copy()
+
+        ws_manager.broadcast_sync({
+            "event": "task_update",
+            "task": task_copy.model_dump(),
+        })
+
+    def _mark_completed(self, task_id: str) -> None:
+        """Mark task as successfully completed."""
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if not task or task.status in {TaskStatus.CANCELLED, TaskStatus.ERROR}:
+                return
+            task.status = TaskStatus.COMPLETED
+            task.progress_percent = 100.0
+            task.updated_at = time.time()
+            task_copy = task.model_copy()
+
+        ws_manager.broadcast_sync({
+            "event": "task_completed",
+            "task": task_copy.model_dump(),
+        })
+
+    def _mark_cancelled(self, task_id: str) -> None:
+        """Mark task as cancelled by user."""
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if not task:
+                return
+            task.status = TaskStatus.CANCELLED
+            task.updated_at = time.time()
+            task_copy = task.model_copy()
+
+        ws_manager.broadcast_sync({
+            "event": "task_cancelled",
+            "task": task_copy.model_dump(),
+        })
+
+    def _mark_error(self, task_id: str, error_msg: str) -> None:
+        """Mark task as failed with sanitized error message (ASVS V7)."""
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if not task:
+                return
+            task.status = TaskStatus.ERROR
+            task.error_message = error_msg
+            task.updated_at = time.time()
+            task_copy = task.model_copy()
+
+        ws_manager.broadcast_sync({
+            "event": "task_error",
+            "task": task_copy.model_dump(),
+        })
+
+    def _cleanup_partial_files(self, task_id: str) -> None:
+        """Delete incomplete downloaded chunks and temporary files on abort/error."""
+        with self._lock:
+            paths = self._temp_files.get(task_id, [])
+
+        for path in paths:
+            try:
+                # Delete main file if incomplete
+                if path.exists() and path.is_file():
+                    path.unlink()
+                # Delete yt-dlp .part file
+                part_file = Path(f"{path}.part")
+                if part_file.exists():
+                    part_file.unlink()
+                # Delete yt-dlp .ytdl file
+                ytdl_file = Path(f"{path}.ytdl")
+                if ytdl_file.exists():
+                    ytdl_file.unlink()
+            except OSError as err:
+                logger.debug("Failed deleting temporary file '%s': %s", path, err)
+
+    def _sanitize_error_message(self, raw_err: str) -> str:
+        """Sanitize raw yt-dlp error string to avoid leaking filesystem paths (ASVS V7)."""
+        lower = raw_err.lower()
+        if "private video" in lower:
+            return "Video is private and cannot be downloaded."
+        if "members-only" in lower:
+            return "Video is members-only content."
+        if "sign in" in lower or "age-restricted" in lower:
+            return "Video is age-restricted or requires account authentication."
+        if "video unavailable" in lower:
+            return "Video is unavailable or has been removed."
+        if "country" in lower or "blocked" in lower:
+            return "Video is not available in your region."
+        if "unable to download webpage" in lower:
+            return "Failed to connect to YouTube. Please check network connection."
+
+        # Strip full filesystem paths if present
+        sanitized = raw_err
+        if "C:\\" in sanitized or "/home/" in sanitized or "/Users/" in sanitized:
+            sanitized = "Download failed due to an engine processing error."
+
+        return sanitized[:150]
+
+    def shutdown(self) -> None:
+        """Cleanly shutdown ThreadPoolExecutor."""
+        logger.info("Shutting down Download TaskManager ThreadPoolExecutor...")
+        self._executor.shutdown(wait=False, cancel_futures=True)
+
+
+# Global singleton task manager instance
+task_manager = TaskManager(max_concurrent_downloads=3)
