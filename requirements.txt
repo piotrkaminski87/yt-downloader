@@ -28,7 +28,9 @@ httpx==0.28.1
 pytest==8.3.5
 pytest-asyncio==0.25.3
 
-# Windows Native Desktop Integration (DPAPI & ITaskbarList3)
+# Windows Native Desktop Integration & Cryptography (DPAPI & AES-256-GCM)
 pywin32==312
 comtypes==1.4.17
+cryptography==50.0.2
+
 

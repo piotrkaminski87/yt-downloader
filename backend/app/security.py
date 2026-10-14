@@ -59,6 +59,10 @@ class StorageAccessError(SecurityError):
     """Raised when destination storage is unwritable or has insufficient disk space (ASVS V12.3)."""
 
 
+class TamperError(SecurityError):
+    """Raised when data tampering, MAC mismatch, or authentication tag verification fails (ASVS Level 2)."""
+
+
 # ==============================================================================
 # Token Authentication (OWASP ASVS V1 & V13)
 # ==============================================================================
@@ -430,3 +434,114 @@ def resolve_organization_subdir(
         )
 
     return target_dir
+
+
+# ==============================================================================
+# Local TLS/HTTPS & Secure WebSockets Certificate Generation (ASVS V14)
+# ==============================================================================
+
+def generate_self_signed_cert(
+    cert_dir: Path | str,
+    cert_name: str = "cert.pem",
+    key_name: str = "key.pem",
+    validity_days: int = 365,
+) -> tuple[Path, Path]:
+    """Generate local self-signed X.509 TLS certificate with loopback SAN (ASVS V14).
+
+    Strictly binds certificate Subject Alternative Names (SAN) to:
+    - IP: 127.0.0.1
+    - DNS: localhost
+    - IP: ::1
+
+    Args:
+        cert_dir: Directory where cert.pem and key.pem will be written.
+        cert_name: Filename for the public X.509 certificate (default: cert.pem).
+        key_name: Filename for the private RSA key (default: key.pem).
+        validity_days: Validity duration in days (default: 365).
+
+    Returns:
+        Tuple of (cert_path, key_path).
+    """
+    import datetime
+    import ipaddress
+    from cryptography import x509
+    from cryptography.x509.oid import NameOID
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    out_dir = Path(cert_dir).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    cert_path = out_dir / cert_name
+    key_path = out_dir / key_name
+
+    # If already generated and valid, reuse
+    if cert_path.exists() and key_path.exists():
+        try:
+            cert_bytes = cert_path.read_bytes()
+            existing_cert = x509.load_pem_x509_certificate(cert_bytes)
+            now = datetime.datetime.now(datetime.timezone.utc)
+            if existing_cert.not_valid_after_utc > now + datetime.timedelta(days=1):
+                return cert_path, key_path
+        except Exception as exc:
+            logger.warning("Existing TLS certificate invalid or unreadable, regenerating: %s", exc)
+
+    # Generate 2048-bit RSA private key
+    private_key = rsa.generate_private_key(
+        public_exponent=65537,
+        key_size=2048,
+    )
+
+    subject = issuer = x509.Name([
+        x509.NameAttribute(NameOID.COUNTRY_NAME, "US"),
+        x509.NameAttribute(NameOID.ORGANIZATION_NAME, "YTDownloader Desktop"),
+        x509.NameAttribute(NameOID.COMMON_NAME, "127.0.0.1"),
+    ])
+
+    san = x509.SubjectAlternativeName([
+        x509.IPAddress(ipaddress.IPv4Address("127.0.0.1")),
+        x509.DNSName("localhost"),
+        x509.IPAddress(ipaddress.IPv6Address("::1")),
+    ])
+
+    now = datetime.datetime.now(datetime.timezone.utc)
+    builder = (
+        x509.CertificateBuilder()
+        .subject_name(subject)
+        .issuer_name(issuer)
+        .public_key(private_key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - datetime.timedelta(minutes=5))
+        .not_valid_after(now + datetime.timedelta(days=validity_days))
+        .add_extension(san, critical=False)
+        .add_extension(
+            x509.BasicConstraints(ca=False, path_length=None),
+            critical=True,
+        )
+    )
+    cert = builder.sign(private_key, hashes.SHA256())
+
+    key_bytes = private_key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+    cert_bytes = cert.public_bytes(serialization.Encoding.PEM)
+
+    # Atomic writes
+    tmp_key = key_path.with_suffix(".tmp_key")
+    tmp_key.write_bytes(key_bytes)
+    os.replace(tmp_key, key_path)
+
+    tmp_cert = cert_path.with_suffix(".tmp_cert")
+    tmp_cert.write_bytes(cert_bytes)
+    os.replace(tmp_cert, cert_path)
+
+    if os.name != "nt":
+        try:
+            os.chmod(key_path, 0o600)
+        except OSError:
+            pass
+
+    logger.info("Generated local TLS certificate at %s and private key at %s", cert_path, key_path)
+    return cert_path, key_path

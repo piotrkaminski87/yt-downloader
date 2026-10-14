@@ -85,7 +85,8 @@ export function getApiBaseUrl(): string {
     return ''; // Uses Vite proxy
   }
 
-  return `http://127.0.0.1:${port}`;
+  const protocol = window.location.protocol === 'https:' ? 'https:' : 'http:';
+  return `${protocol}//127.0.0.1:${port}`;
 }
 
 /**
@@ -100,7 +101,8 @@ export function getWebSocketUrl(): string {
     return `${protocol}//127.0.0.1:5173/ws/progress?token=${encodeURIComponent(token)}`;
   }
 
-  return `ws://127.0.0.1:${port}/ws/progress?token=${encodeURIComponent(token)}`;
+  const protocol = typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//127.0.0.1:${port}/ws/progress?token=${encodeURIComponent(token)}`;
 }
 
 /**

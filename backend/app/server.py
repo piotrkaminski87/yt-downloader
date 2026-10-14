@@ -152,10 +152,10 @@ class SecurityHeadersMiddleware:
                         b"content-security-policy",
                         b"default-src 'self'; "
                         b"script-src 'self'; "
-                        b"style-src 'self' 'unsafe-inline'; "
+                        b"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                        b"font-src 'self' https://fonts.gstatic.com data:; "
                         b"img-src 'self' data: https:; "
-                        b"connect-src 'self' ws://127.0.0.1:* http://127.0.0.1:*; "
-                        b"font-src 'self' data:; "
+                        b"connect-src 'self' ws://127.0.0.1:* wss://127.0.0.1:* http://127.0.0.1:* https://127.0.0.1:*; "
                         b"object-src 'none'; "
                         b"frame-ancestors 'none'; "
                         b"base-uri 'self'; "
@@ -163,6 +163,8 @@ class SecurityHeadersMiddleware:
                     ),
                     (b"x-content-type-options", b"nosniff"),
                     (b"x-frame-options", b"DENY"),
+                    (b"cache-control", b"no-store, no-cache, must-revalidate"),
+                    (b"strict-transport-security", b"max-age=31536000; includeSubDomains"),
                     (b"referrer-policy", b"no-referrer"),
                     (b"permissions-policy", b"geolocation=(), camera=(), microphone=()"),
                     (b"cross-origin-opener-policy", b"same-origin"),
@@ -788,6 +790,32 @@ def create_app(
         from backend.app.history import history_manager
         history_manager.clear_history()
         return {"cleared": True, "status": "ok"}
+
+    @app.post("/api/history/backup")
+    @app.post("/api/v1/history/backup")
+    async def backup_history_endpoint(backup_path: Optional[str] = None) -> Dict[str, Any]:
+        """Perform AES-256-GCM encrypted snapshot backup of download history database (ASVS Level 2)."""
+        from backend.app.history import history_manager
+        target = Path(backup_path).resolve() if backup_path else None
+        enc_file = history_manager.backup_and_encrypt(target)
+        return {"backup_path": str(enc_file), "status": "ok"}
+
+    @app.post("/api/history/restore")
+    @app.post("/api/v1/history/restore")
+    async def restore_history_endpoint(payload: Dict[str, str]) -> Dict[str, Any]:
+        """Verify AES-256-GCM integrity tag and restore download history database from backup (ASVS Level 2)."""
+        from backend.app.history import history_manager
+        from backend.app.security import TamperError
+        enc_path = payload.get("backup_path")
+        if not enc_path:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing 'backup_path' parameter.")
+        try:
+            history_manager.restore_from_encrypted(enc_path)
+            return {"status": "ok", "message": "History database restored successfully."}
+        except TamperError as err:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err)) from err
+        except FileNotFoundError as err:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(err)) from err
 
     # --------------------------------------------------------------------------
     # WebSocket Endpoints - Real-time Progress Streaming (ASVS V13)

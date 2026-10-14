@@ -33,6 +33,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from backend.app.config import Settings, settings
 from backend.app.security import (
+    generate_self_signed_cert,
     generate_session_token,
     verify_binary_integrity,
 )
@@ -155,15 +156,28 @@ def parse_arguments() -> argparse.Namespace:
         default=False,
         help="Run backend server in headless mode without launching PyWebView window",
     )
+    parser.add_argument(
+        "--ssl",
+        action="store_true",
+        default=False,
+        help="Enable local TLS/HTTPS and secure WebSockets (WSS) using loopback self-signed certificate",
+    )
     return parser.parse_args()
 
 
 def wait_for_server(url: str, token: str, timeout: float = 10.0) -> bool:
     """Poll backend server until /api/health responds with HTTP 200 OK."""
+    import ssl
     import urllib.error
     import urllib.request
 
-    if not (url.startswith("http://127.0.0.1:") or url.startswith("http://localhost:")):
+    is_valid_loopback = (
+        url.startswith("http://127.0.0.1:")
+        or url.startswith("http://localhost:")
+        or url.startswith("https://127.0.0.1:")
+        or url.startswith("https://localhost:")
+    )
+    if not is_valid_loopback:
         raise ValueError(f"Prohibited host in server check URL: {url}")
 
     start_time = time.time()
@@ -171,9 +185,15 @@ def wait_for_server(url: str, token: str, timeout: float = 10.0) -> bool:
         url,
         headers={"X-App-Token": token, "User-Agent": "PyWebView-Desktop-Coordinator"},
     )
+    ssl_context = None
+    if url.startswith("https:"):
+        ssl_context = ssl.create_default_context()
+        ssl_context.check_hostname = False
+        ssl_context.verify_mode = ssl.CERT_NONE
+
     while time.time() - start_time < timeout:
         try:
-            with urllib.request.urlopen(req, timeout=1.0) as response:  # nosec B310
+            with urllib.request.urlopen(req, timeout=1.0, context=ssl_context) as response:  # nosec B310
                 if response.status == 200:
                     return True
         except (urllib.error.URLError, OSError):
@@ -188,6 +208,7 @@ def bootstrap_server(
     log_level: str = "info",
     dev_mode: bool = False,
     no_ui: bool = False,
+    use_ssl: bool = False,
 ) -> None:
     """Bootstrap backend server and launch PyWebView desktop window."""
     # 1. Enforce strict loopback interface (OWASP ASVS V1)
@@ -215,47 +236,75 @@ def bootstrap_server(
                 ffmpeg_bin,
             )
 
-    # 5. Update settings with runtime network bindings
+    # 5. Local TLS/HTTPS certificate setup if SSL mode is active
+    cert_path: Path | None = None
+    key_path: Path | None = None
+    protocol = "https" if use_ssl else "http"
+    ws_protocol = "wss" if use_ssl else "ws"
+
+    if use_ssl:
+        if sys.platform == "win32":
+            local_app_data = os.environ.get("LOCALAPPDATA")
+            base_cert_dir = (
+                Path(local_app_data)
+                if local_app_data
+                else Path.home() / "AppData" / "Local"
+            )
+        else:
+            base_cert_dir = Path.home() / ".config"
+
+        cert_dir = base_cert_dir / "YTDownloader" / "certs"
+        cert_path, key_path = generate_self_signed_cert(cert_dir)
+        logger.info("TLS certificate active: %s", cert_path)
+
+    # 6. Update settings with runtime network bindings
     runtime_settings = Settings(
         HOST=validated_host,
         PORT=actual_port,
         SESSION_TOKEN=token,
     )
 
-    # 6. Instantiate hardened FastAPI app
+    # 7. Instantiate hardened FastAPI app
     app = create_app(session_token=token, app_settings=runtime_settings)
 
-    # 7. Print startup connection banner for desktop coordinator
+    # 8. Print startup connection banner for desktop coordinator
     banner = f"""
 ================================================================================
   YouTube Downloader & MP3 Extractor - Desktop Backend (ASVS Level 2)
 ================================================================================
   Host:          {validated_host}
   Port:          {actual_port}
-  Base URL:      http://{validated_host}:{actual_port}
+  Base URL:      {protocol}://{validated_host}:{actual_port}
+  WebSocket:     {ws_protocol}://{validated_host}:{actual_port}/ws/progress
   Session Token: {token}
   Header:        X-App-Token: {token}
+  TLS/SSL:       {"Active (Self-Signed Loopback)" if use_ssl else "Disabled (Standard Loopback HTTP/WS)"}
   Mode:          {"Headless (--no-ui)" if no_ui else ("Dev UI (--dev)" if dev_mode else "Production Desktop UI")}
   Status:        LISTENING (Strict Loopback)
 ================================================================================
 """
     print(banner, flush=True)
 
-    # 8. Start Uvicorn ASGI Server
+    # 9. Start Uvicorn ASGI Server
     if uvicorn is None:
         logger.critical(
             "Uvicorn is not installed. Please install dependencies: pip install -r requirements.txt"
         )
         sys.exit(1)
 
-    uvicorn_config = uvicorn.Config(
-        app=app,
-        host=validated_host,
-        port=actual_port,
-        log_level=log_level,
-        access_log=False,  # Avoid leaking query params or tokens into console logs
-        loop="asyncio",
-    )
+    uvicorn_kwargs: dict[str, Any] = {
+        "app": app,
+        "host": validated_host,
+        "port": actual_port,
+        "log_level": log_level,
+        "access_log": False,  # Avoid leaking query params or tokens into console logs
+        "loop": "asyncio",
+    }
+    if use_ssl and cert_path and key_path:
+        uvicorn_kwargs["ssl_certfile"] = str(cert_path)
+        uvicorn_kwargs["ssl_keyfile"] = str(key_path)
+
+    uvicorn_config = uvicorn.Config(**uvicorn_kwargs)
     server = uvicorn.Server(uvicorn_config)
 
     # Headless mode: run server synchronously on the main thread
@@ -276,7 +325,7 @@ def bootstrap_server(
     server_thread.start()
 
     # Wait for loopback server to be healthy
-    health_url = f"http://{validated_host}:{actual_port}/api/health"
+    health_url = f"{protocol}://{validated_host}:{actual_port}/api/health"
     logger.info("Waiting for backend server to become ready at %s...", health_url)
     if not wait_for_server(health_url, token=token, timeout=10.0):
         logger.critical("Backend server failed to start within timeout.")
@@ -288,7 +337,7 @@ def bootstrap_server(
         window_url = f"http://127.0.0.1:5173/?token={token}&port={actual_port}"
         logger.info("Connecting desktop window to Vite dev server: %s", window_url)
     else:
-        window_url = f"http://{validated_host}:{actual_port}/?token={token}&port={actual_port}"
+        window_url = f"{protocol}://{validated_host}:{actual_port}/?token={token}&port={actual_port}"
         logger.info("Connecting desktop window to production SPA: %s", window_url)
 
     # Instantiate native bridge API
@@ -312,7 +361,6 @@ def bootstrap_server(
         logger.info("Bound PyWebView window to WindowsTaskbarManager")
     except Exception as tb_err:
         logger.debug("TaskbarManager binding note: %s", tb_err)
-
 
     def on_loaded() -> None:
         """Inject runtime tokens directly into window object upon navigation."""
@@ -342,4 +390,5 @@ if __name__ == "__main__":
         log_level=args.log_level,
         dev_mode=args.dev,
         no_ui=args.no_ui,
+        use_ssl=args.ssl,
     )

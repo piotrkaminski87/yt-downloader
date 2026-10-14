@@ -93,6 +93,7 @@ class SecureSettingsManager:
         self,
         storage_path: Optional[Path | str] = None,
         sensitive_keys: Optional[Set[str]] = None,
+        use_aes_gcm: bool = False,
     ) -> None:
         self._storage_path = (
             Path(storage_path).resolve()
@@ -102,6 +103,7 @@ class SecureSettingsManager:
         self._sensitive_keys = (
             set(sensitive_keys) if sensitive_keys is not None else set(DEFAULT_SENSITIVE_KEYS)
         )
+        self._use_aes_gcm = use_aes_gcm
         self._lock = threading.RLock()
         self._settings: Dict[str, Any] = dict(DEFAULT_SETTINGS)
         self.load()
@@ -112,9 +114,13 @@ class SecureSettingsManager:
         return self._storage_path
 
     def _encrypt_string(self, plaintext: str) -> str:
-        """Encrypt a plaintext string using Windows DPAPI or fallback."""
+        """Encrypt a plaintext string using AES-256-GCM or Windows DPAPI / fallback."""
         if not plaintext:
             return ""
+
+        if self._use_aes_gcm:
+            from backend.app.crypto_store import crypto_store
+            return crypto_store.encrypt_string(plaintext)
 
         raw_bytes = plaintext.encode("utf-8")
         if HAS_DPAPI and win32crypt is not None:
@@ -137,9 +143,17 @@ class SecureSettingsManager:
         return f"B64:{b64_raw}"
 
     def _decrypt_string(self, stored_str: str) -> Optional[str]:
-        """Decrypt a stored ciphertext string using Windows DPAPI or fallback."""
+        """Decrypt a stored ciphertext string using AES-256-GCM, Windows DPAPI, or fallback."""
         if not stored_str:
             return None
+
+        if stored_str.startswith("AESGCM:"):
+            from backend.app.crypto_store import crypto_store
+            try:
+                return crypto_store.decrypt_string(stored_str)
+            except Exception as exc:
+                logger.error("Failed to decrypt AESGCM payload: %s", exc)
+                return None
 
         if stored_str.startswith("DPAPI:"):
             payload_b64 = stored_str[len("DPAPI:"):]

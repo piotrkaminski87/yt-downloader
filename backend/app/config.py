@@ -65,6 +65,10 @@ class Settings(BaseSettings):
             "http://localhost",
             "http://localhost:5173",  # Vite dev server default
             "http://127.0.0.1:5173",
+            "https://127.0.0.1",
+            "https://localhost",
+            "https://localhost:5173",
+            "https://127.0.0.1:5173",
             "pywebview://",
         ]
     )

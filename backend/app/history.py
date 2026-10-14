@@ -271,6 +271,34 @@ class DownloadHistoryManager:
                 conn.commit()
         logger.info("Purged all entries from download history registry.")
 
+    def backup_and_encrypt(self, enc_path: Optional[Path | str] = None) -> Path:
+        """Safely snapshot SQLite database and encrypt with AES-256-GCM (OWASP ASVS Level 2).
+
+        Args:
+            enc_path: Output encrypted backup file path (default: history.db.enc).
+
+        Returns:
+            Resolved Path to the encrypted file.
+        """
+        from backend.app.crypto_store import crypto_store
+
+        with self._lock:
+            return crypto_store.backup_and_encrypt_database(self._db_path, enc_path)
+
+    def restore_from_encrypted(self, enc_path: Path | str) -> None:
+        """Verify AES-256-GCM integrity tag and restore SQLite database from backup.
+
+        Args:
+            enc_path: Path to the encrypted backup file.
+
+        Raises:
+            TamperError: If encrypted backup was altered or fails GCM tag authentication.
+        """
+        from backend.app.crypto_store import crypto_store
+
+        with self._lock:
+            crypto_store.restore_encrypted_database(enc_path, self._db_path)
+
 
 # Singleton registry instance for desktop backend
 history_manager = DownloadHistoryManager()
