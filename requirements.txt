@@ -27,3 +27,8 @@ httpx==0.28.1
 # Automated Testing Framework
 pytest==8.3.5
 pytest-asyncio==0.25.3
+
+# Windows Native Desktop Integration (DPAPI & ITaskbarList3)
+pywin32==312
+comtypes==1.4.17
+

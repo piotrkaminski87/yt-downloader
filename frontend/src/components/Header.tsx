@@ -1,11 +1,12 @@
 import React from 'react';
-import { Download, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
+import { Download, Settings, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
 
 interface HeaderProps {
   isConnected: boolean;
+  onOpenSettings?: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ isConnected }) => {
+export const Header: React.FC<HeaderProps> = ({ isConnected, onOpenSettings }) => {
   return (
     <header className="border-b border-slate-800 bg-slate-900/60 backdrop-blur-md sticky top-0 z-30 px-6 py-4">
       <div className="max-w-6xl mx-auto flex items-center justify-between">
@@ -29,8 +30,8 @@ export const Header: React.FC<HeaderProps> = ({ isConnected }) => {
           </div>
         </div>
 
-        {/* Backend Connectivity Status */}
-        <div className="flex items-center gap-2">
+        {/* Header Right Actions & Backend Connectivity Status */}
+        <div className="flex items-center gap-3">
           {isConnected ? (
             <span className="inline-flex items-center gap-1.5 text-xs text-emerald-400 bg-emerald-950/40 border border-emerald-800/40 px-3 py-1 rounded-full font-medium">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -44,8 +45,19 @@ export const Header: React.FC<HeaderProps> = ({ isConnected }) => {
               Connecting to Backend...
             </span>
           )}
+
+          {onOpenSettings && (
+            <button
+              onClick={onOpenSettings}
+              title="Application Settings & DPAPI Security"
+              className="p-2 text-slate-400 hover:text-white bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/60 rounded-xl transition-all flex items-center justify-center shadow-sm"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
     </header>
   );
 };
+

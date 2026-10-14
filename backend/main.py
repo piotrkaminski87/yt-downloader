@@ -306,6 +306,14 @@ def bootstrap_server(
     )
     desktop_api.set_window(window)
 
+    try:
+        from backend.app.windows_taskbar import taskbar_manager
+        taskbar_manager.bind_pywebview_window(window)
+        logger.info("Bound PyWebView window to WindowsTaskbarManager")
+    except Exception as tb_err:
+        logger.debug("TaskbarManager binding note: %s", tb_err)
+
+
     def on_loaded() -> None:
         """Inject runtime tokens directly into window object upon navigation."""
         js_injection = (

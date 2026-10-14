@@ -1,4 +1,5 @@
 import {
+  AppSettings,
   BandwidthLimitResponse,
   BatchCreateTasksRequest,
   BatchCreateTasksResponse,
@@ -7,6 +8,7 @@ import {
   SanitizeUrlsResponse,
   TaskListResponse,
   TaskProgress,
+  UpdateAppSettingsRequest,
 } from '../types';
 
 declare global {
@@ -260,4 +262,31 @@ export const api = {
       method: 'DELETE',
     });
   },
+
+  /**
+   * Fetch active application settings (optionally mask sensitive credentials).
+   */
+  async getSettings(maskSensitive: boolean = false): Promise<AppSettings> {
+    return request<AppSettings>(`/api/settings?mask_sensitive=${maskSensitive}`);
+  },
+
+  /**
+   * Update application settings (encrypted at rest via Windows DPAPI).
+   */
+  async updateSettings(data: UpdateAppSettingsRequest): Promise<AppSettings> {
+    return request<AppSettings>('/api/settings', {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  },
+
+  /**
+   * Reset application settings to factory defaults.
+   */
+  async resetSettings(): Promise<AppSettings> {
+    return request<AppSettings>('/api/settings/reset', {
+      method: 'POST',
+    });
+  },
 };
+

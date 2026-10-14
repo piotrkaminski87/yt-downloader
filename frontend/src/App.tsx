@@ -4,6 +4,7 @@ import { BulkUrlInput } from './components/BulkUrlInput';
 import { DownloadItemCard } from './components/DownloadItemCard';
 import { Header } from './components/Header';
 import { MasterProgressBar } from './components/MasterProgressBar';
+import { SettingsModal } from './components/SettingsModal';
 import { useDownloadManager } from './hooks/useDownloadManager';
 import { DownloadMode } from './types';
 
@@ -20,6 +21,8 @@ export const App: React.FC = () => {
   } = useDownloadManager();
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+
 
   const handleDownloadAll = async (
     rawText: string,
@@ -47,7 +50,10 @@ export const App: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col">
-      <Header isConnected={isConnected} />
+      <Header
+        isConnected={isConnected}
+        onOpenSettings={() => setIsSettingsOpen(true)}
+      />
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-8 space-y-8">
         {/* Bulk Input Card */}
@@ -112,6 +118,12 @@ export const App: React.FC = () => {
           )}
         </section>
       </main>
+
+      {/* Settings Modal (DPAPI Encrypted) */}
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+      />
 
       {/* Footer */}
       <footer className="border-t border-slate-800/80 py-4 px-6 text-center text-xs text-slate-500">

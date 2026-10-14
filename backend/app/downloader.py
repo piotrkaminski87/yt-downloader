@@ -157,11 +157,18 @@ class TaskManager:
 
     def _broadcast_event(self, event_type: str, task: TaskProgress) -> None:
         """Thread-safe event broadcast bundling task progress and current global progress."""
+        gp = self.get_global_progress()
         ws_manager.broadcast_sync({
             "event": event_type,
             "task": task.model_dump(),
-            "global_progress": self.get_global_progress().model_dump(),
+            "global_progress": gp.model_dump(),
         })
+        try:
+            from backend.app.windows_taskbar import taskbar_manager
+            taskbar_manager.update_from_global_progress(gp)
+        except Exception as exc:
+            logger.debug("Taskbar progress update ignored: %s", exc)
+
 
     def cancel_task(self, task_id: str) -> bool:
         """Request immediate cancellation of a queued or actively downloading task."""
@@ -476,6 +483,15 @@ class TaskManager:
         effective_rate_limit = request.rate_limit_kbps or self._global_rate_limit_kbps
         if effective_rate_limit and effective_rate_limit > 0:
             ydl_opts["ratelimit"] = effective_rate_limit * 1024
+
+        # Proxy configuration for region-lock bypass (ASVS V14)
+        try:
+            from backend.app.settings_manager import settings_manager
+            proxy_url = settings_manager.get_setting("proxy_url")
+            if proxy_url and proxy_url.strip():
+                ydl_opts["proxy"] = proxy_url.strip()
+        except Exception as proxy_err:
+            logger.debug("Failed applying proxy setting to ydl_opts: %s", proxy_err)
 
         # Point explicitly to verified FFmpeg binary/directory if available
         if ffmpeg_path:

@@ -32,6 +32,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from backend.app.config import Settings, get_default_download_roots, settings
 from backend.app.downloader import task_manager
 from backend.app.schemas import (
+    AppSettings,
     AudioBitrate,
     BandwidthLimitRequest,
     BandwidthLimitResponse,
@@ -41,6 +42,7 @@ from backend.app.schemas import (
     BatchPreviewResponse,
     CreateDownloadTaskRequest,
     DiskSpaceResponse,
+    DownloadMode,
     FolderOrganizationTemplate,
     GlobalProgress,
     PreviewItem,
@@ -50,8 +52,10 @@ from backend.app.schemas import (
     TaskCancelResponse,
     TaskListResponse,
     TaskProgress,
+    UpdateAppSettingsRequest,
     VideoQuality,
 )
+from backend.app.settings_manager import settings_manager
 from backend.app.security import (
     PathTraversalError,
     SecurityError,
@@ -724,6 +728,46 @@ def create_app(
             rate_limit_kbps=task_manager.get_global_rate_limit(),
             status="ok",
         )
+
+    # --------------------------------------------------------------------------
+    # REST Endpoints - Application Settings & DPAPI Storage (ASVS V6.2 & V8.3)
+    # --------------------------------------------------------------------------
+
+    @app.get("/api/settings", response_model=AppSettings)
+    @app.get("/api/v1/settings", response_model=AppSettings)
+    async def get_app_settings(mask_sensitive: bool = False) -> AppSettings:
+        """Fetch active application settings (with optional credential masking)."""
+        data = settings_manager.get_all(mask_sensitive=mask_sensitive)
+        return AppSettings(**data)
+
+    @app.patch("/api/settings", response_model=AppSettings)
+    @app.patch("/api/v1/settings", response_model=AppSettings)
+    async def update_app_settings(payload: UpdateAppSettingsRequest) -> AppSettings:
+        """Update encrypted settings at rest using Windows DPAPI (ASVS V6.2 & V8.3)."""
+        updates = payload.model_dump(exclude_unset=True)
+
+        if "default_download_dir" in updates and updates["default_download_dir"]:
+            try:
+                validate_download_directory(updates["default_download_dir"])
+            except PathTraversalError as err:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Invalid default download directory: {err}",
+                ) from err
+
+        if "rate_limit_kbps" in updates:
+            task_manager.set_global_rate_limit(updates["rate_limit_kbps"])
+
+        updated_data = settings_manager.update(updates)
+        return AppSettings(**updated_data)
+
+    @app.post("/api/settings/reset", response_model=AppSettings)
+    @app.post("/api/v1/settings/reset", response_model=AppSettings)
+    async def reset_app_settings() -> AppSettings:
+        """Reset all configuration settings to factory defaults."""
+        data = settings_manager.reset_to_defaults()
+        return AppSettings(**data)
+
 
     # --------------------------------------------------------------------------
     # REST Endpoints - Download History & Duplicate Registry (ASVS V12)

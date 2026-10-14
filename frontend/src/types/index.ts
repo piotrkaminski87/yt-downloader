@@ -122,3 +122,32 @@ export interface WebSocketProgressMessage {
   tasks?: TaskProgress[];
   global_progress?: GlobalProgress;
 }
+
+export interface AppSettings {
+  proxy_url?: string | null;
+  default_download_dir?: string | null;
+  folder_template: FolderOrganizationTemplate;
+  default_mode: DownloadMode;
+  default_audio_bitrate: AudioBitrate;
+  default_video_quality: VideoQuality;
+  embed_metadata: boolean;
+  normalize_audio: boolean;
+  remove_sponsors: boolean;
+  split_chapters: boolean;
+  rate_limit_kbps?: number | null;
+}
+
+export interface UpdateAppSettingsRequest {
+  proxy_url?: string | null;
+  default_download_dir?: string | null;
+  folder_template?: FolderOrganizationTemplate;
+  default_mode?: DownloadMode;
+  default_audio_bitrate?: AudioBitrate;
+  default_video_quality?: VideoQuality;
+  embed_metadata?: boolean;
+  normalize_audio?: boolean;
+  remove_sponsors?: boolean;
+  split_chapters?: boolean;
+  rate_limit_kbps?: number | null;
+}
+

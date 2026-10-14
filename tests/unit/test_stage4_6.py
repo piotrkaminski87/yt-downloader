@@ -344,3 +344,4 @@ class TestChapterSplittingAndVBR:
         assert "FFmpegSplitChapters" in pp_vid_keys
 
         mgr.shutdown()
+

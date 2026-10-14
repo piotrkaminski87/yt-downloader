@@ -397,3 +397,94 @@ class DiskSpaceResponse(BaseModel):
     total_mb: int
     percent_free: float
 
+
+class AppSettings(BaseModel):
+    """User preferences and security settings model (OWASP ASVS V6 & V8)."""
+    proxy_url: Optional[str] = Field(
+        default=None,
+        description="Optional proxy URL (http://, https://, socks5://) for routing requests",
+    )
+    default_download_dir: Optional[str] = Field(
+        default=None,
+        description="Default download destination directory",
+    )
+    folder_template: FolderOrganizationTemplate = Field(
+        default=FolderOrganizationTemplate.FLAT,
+        description="Default subfolder organization template",
+    )
+    default_mode: DownloadMode = Field(
+        default=DownloadMode.MP3,
+        description="Default download mode ('mp3' or 'video')",
+    )
+    default_audio_bitrate: AudioBitrate = Field(
+        default=AudioBitrate.B320,
+        description="Default MP3 bitrate or VBR preset",
+    )
+    default_video_quality: VideoQuality = Field(
+        default=VideoQuality.P1080,
+        description="Default video quality",
+    )
+    embed_metadata: bool = Field(
+        default=True,
+        description="Whether to embed ID3v2 metadata & thumbnail cover art",
+    )
+    normalize_audio: bool = Field(
+        default=False,
+        description="Whether to normalize audio volume (EBU R128)",
+    )
+    remove_sponsors: bool = Field(
+        default=False,
+        description="Whether to strip sponsors via SponsorBlock",
+    )
+    split_chapters: bool = Field(
+        default=False,
+        description="Whether to split chapters into separate tracks",
+    )
+    rate_limit_kbps: Optional[int] = Field(
+        default=None,
+        ge=0,
+        description="Default global bandwidth limit in KB/s (None for unlimited)",
+    )
+
+    @field_validator("proxy_url")
+    @classmethod
+    def validate_proxy(cls, v: Optional[str]) -> Optional[str]:
+        if not v:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            return None
+        parsed = urllib.parse.urlsplit(cleaned)
+        if parsed.scheme.lower() not in {"http", "https", "socks4", "socks5", "socks5h"}:
+            raise ValueError(f"Invalid proxy scheme '{parsed.scheme}'. Must be http, https, or socks5.")
+        return cleaned
+
+
+class UpdateAppSettingsRequest(BaseModel):
+    """Payload to update application settings (OWASP ASVS V6 & V8)."""
+    proxy_url: Optional[str] = None
+    default_download_dir: Optional[str] = None
+    folder_template: Optional[FolderOrganizationTemplate] = None
+    default_mode: Optional[DownloadMode] = None
+    default_audio_bitrate: Optional[AudioBitrate] = None
+    default_video_quality: Optional[VideoQuality] = None
+    embed_metadata: Optional[bool] = None
+    normalize_audio: Optional[bool] = None
+    remove_sponsors: Optional[bool] = None
+    split_chapters: Optional[bool] = None
+    rate_limit_kbps: Optional[int] = None
+
+    @field_validator("proxy_url")
+    @classmethod
+    def validate_proxy(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            return ""
+        parsed = urllib.parse.urlsplit(cleaned)
+        if parsed.scheme.lower() not in {"http", "https", "socks4", "socks5", "socks5h"}:
+            raise ValueError(f"Invalid proxy scheme '{parsed.scheme}'. Must be http, https, or socks5.")
+        return cleaned
+
+

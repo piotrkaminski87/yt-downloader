@@ -274,3 +274,4 @@ class DownloadHistoryManager:
 
 # Singleton registry instance for desktop backend
 history_manager = DownloadHistoryManager()
+
