@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
-import { ArrowRight, Inbox, Layers, Sliders } from 'lucide-react';
+import { Clipboard, Inbox, Layers, Sliders } from 'lucide-react';
 import { BulkUrlInput } from './components/BulkUrlInput';
 import { DownloadItemCard } from './components/DownloadItemCard';
 import { Header } from './components/Header';
 import { MasterProgressBar } from './components/MasterProgressBar';
 import { SettingsModal } from './components/SettingsModal';
 import { useDownloadManager } from './hooks/useDownloadManager';
+import { useTranslation } from './hooks/useTranslation';
 import { DownloadMode } from './types';
 
 export const App: React.FC = () => {
+  const { t } = useTranslation();
   const {
     tasks,
     globalProgress,
@@ -48,80 +50,68 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#030712] flex flex-col relative selection:bg-blue-600 selection:text-white">
-      {/* Top Ambient Glow Aura matching inspiration screenshot */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[450px] bg-gradient-to-b from-blue-600/15 via-indigo-600/10 to-transparent blur-[120px] pointer-events-none -z-10" />
+    <div className="min-h-screen bg-slate-50 dark:bg-[#030712] text-slate-900 dark:text-slate-100 flex flex-col relative selection:bg-blue-600 selection:text-white transition-colors duration-200">
+      {/* Top Ambient Glow Aura */}
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[450px] bg-gradient-to-b from-blue-600/10 dark:from-blue-600/15 via-indigo-600/5 dark:via-indigo-600/10 to-transparent blur-[120px] pointer-events-none -z-10" />
 
-      {/* Floating Glass Header */}
+      {/* Floating Header */}
       <Header
         isConnected={isConnected}
         onOpenSettings={() => setIsSettingsOpen(true)}
       />
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-10 space-y-10 relative">
-        {/* Hero Section matching the user's inspiration screenshot */}
-        <section className="text-center pt-2 sm:pt-6 pb-2 space-y-4 relative">
-          {/* Breadcrumb pill */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/[0.03] border border-white/[0.08] text-[11px] font-medium text-slate-400 tracking-wide backdrop-blur-md shadow-sm">
-            <span>Home</span>
-            <span className="text-slate-600">›</span>
-            <span>Explore</span>
-            <span className="text-slate-600">›</span>
-            <span>Landing Page</span>
-            <span className="text-slate-600">›</span>
-            <span className="text-blue-400">Glassmorphism YouTube Downloader UI</span>
-          </div>
-
-          {/* Luxury Editorial Serif Title */}
-          <h1 className="text-4xl sm:text-6xl md:text-7xl font-serif text-white tracking-tight leading-[1.08] select-none">
-            Glassmorphism YouTube <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-b from-white via-slate-100 to-slate-400">
-              Video Downloader UI
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-10 relative">
+        {/* Professional Hero Section */}
+        <section className="text-center pt-2 sm:pt-4 pb-2 space-y-3.5 relative">
+          {/* Editorial Headline */}
+          <h1 className="text-3xl sm:text-5xl md:text-6xl font-serif text-slate-900 dark:text-white tracking-tight leading-[1.1] select-none">
+            {t('hero.titlePrefix')} <br />
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 dark:from-white dark:via-slate-100 dark:to-slate-300">
+              {t('hero.titleHighlight')}
             </span>
           </h1>
 
-          {/* Subheading in italic serif */}
-          <p className="text-2xl sm:text-3xl md:text-4xl font-serif italic text-blue-300/85 -mt-1 select-none">
-            built with AI.
+          {/* Subheading */}
+          <p className="text-lg sm:text-2xl font-serif italic text-blue-600 dark:text-blue-300/90 select-none">
+            {t('hero.subtitle')}
           </p>
 
-          {/* Clean description */}
-          <p className="text-xs sm:text-sm text-slate-400 max-w-xl mx-auto leading-relaxed pt-1">
-            A YouTube video downloader UI with glassmorphism design, real-time URL validation,
-            format selection, and smooth CSS animations.
+          {/* Clean Desktop Description */}
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-xl mx-auto leading-relaxed pt-0.5">
+            {t('hero.description')}
           </p>
 
-          {/* Hero Action Buttons */}
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-3">
+          {/* Quick Action Navigation */}
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <button
               onClick={() => {
                 const el = document.querySelector('textarea');
                 el?.focus();
               }}
-              className="glass-button-glow inline-flex items-center gap-2 px-7 py-2.5 rounded-full text-xs font-semibold text-white tracking-wide transition-all duration-300 active:scale-95 shadow-lg shadow-blue-600/30"
+              className="glass-button-glow inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-semibold text-white tracking-wide transition-all duration-300 active:scale-95 shadow-md shadow-blue-600/20"
             >
-              <span>Build yours free</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <Clipboard className="w-3.5 h-3.5" />
+              <span>{t('hero.pasteAction')}</span>
             </button>
 
             <button
               onClick={() => setIsSettingsOpen(true)}
-              className="glass-pill hover:bg-white/[0.08] inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-medium text-slate-300 hover:text-white transition-all duration-300 active:scale-95 shadow-sm"
+              className="glass-pill hover:bg-slate-200 dark:hover:bg-white/[0.08] inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all duration-300 active:scale-95 shadow-sm"
             >
-              <Sliders className="w-3.5 h-3.5 text-blue-400" />
-              <span>Remix / Preferences</span>
+              <Sliders className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              <span>{t('hero.preferencesAction')}</span>
             </button>
           </div>
 
-          {/* Micro Tagline */}
-          <div className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1.5 pt-2 text-[11px] text-slate-500 font-mono">
-            <span>Free to start</span>
+          {/* Architectural Security Badges */}
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 pt-2 text-[11px] text-slate-500 font-mono">
+            <span>{t('hero.badgeEncrypted')}</span>
             <span>•</span>
-            <span>You own the code</span>
+            <span>{t('hero.badgeFfmpeg')}</span>
             <span>•</span>
-            <span>Export to GitHub</span>
+            <span>{t('hero.badgeLoopback')}</span>
             <span>•</span>
-            <span>No card required</span>
+            <span>{t('hero.badgeSupplyChain')}</span>
           </div>
         </section>
 
@@ -146,30 +136,38 @@ export const App: React.FC = () => {
         {/* Tasks Queue Stream */}
         <section className="space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-white flex items-center gap-2 tracking-tight">
-              <Layers className="w-4 h-4 text-blue-400" />
-              <span>Download Queue ({tasks.length})</span>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2 tracking-tight">
+              <Layers className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              <span>{t('queue.title')} ({tasks.length})</span>
             </h3>
 
             {tasks.length > 0 && (
-              <div className="flex items-center gap-2 text-xs text-slate-400 font-mono">
-                <span className="text-emerald-400">{globalProgress.completed_files} completed</span>
+              <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-mono">
+                <span className="text-emerald-600 dark:text-emerald-400">
+                  {t('queue.completedCount', { count: globalProgress.completed_files })}
+                </span>
                 <span>•</span>
-                <span className="text-blue-400">{globalProgress.active_files} active</span>
+                <span className="text-blue-600 dark:text-blue-400">
+                  {t('queue.activeCount', { count: globalProgress.active_files })}
+                </span>
                 <span>•</span>
-                <span>{globalProgress.queued_files} queued</span>
+                <span>
+                  {t('queue.queuedCount', { count: globalProgress.queued_files })}
+                </span>
               </div>
             )}
           </div>
 
           {tasks.length === 0 ? (
-            <div className="glass-panel-subtle rounded-3xl p-12 text-center border border-white/[0.06] relative overflow-hidden">
-              <div className="w-12 h-12 rounded-2xl bg-white/[0.03] border border-white/[0.08] text-slate-400 flex items-center justify-center mx-auto mb-3 shadow-inner">
-                <Inbox className="w-6 h-6 text-blue-400" />
+            <div className="glass-panel-subtle rounded-3xl p-12 text-center border border-slate-200 dark:border-white/[0.06] relative overflow-hidden">
+              <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] text-slate-400 flex items-center justify-center mx-auto mb-3 shadow-inner">
+                <Inbox className="w-6 h-6 text-blue-600 dark:text-blue-400" />
               </div>
-              <h4 className="text-sm font-medium text-slate-200">No active downloads in queue</h4>
-              <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                Paste YouTube links above and click Download All to extract high-fidelity MP4 or compressed MP3 audio.
+              <h4 className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                {t('queue.emptyTitle')}
+              </h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
+                {t('queue.emptyDescription')}
               </p>
             </div>
           ) : (
@@ -194,11 +192,9 @@ export const App: React.FC = () => {
         onClose={() => setIsSettingsOpen(false)}
       />
 
-      {/* Glassmorphic Footer */}
-      <footer className="border-t border-white/[0.06] py-6 px-6 text-center text-xs text-slate-500 font-mono">
-        <p>
-          Glassmorphism YouTube Downloader UI • Python 3.12 + FastAPI + yt-dlp + React 19 + PyWebView
-        </p>
+      {/* Application Footer */}
+      <footer className="border-t border-slate-200 dark:border-white/[0.06] py-6 px-6 text-center text-xs text-slate-500 font-mono">
+        <p>{t('footer.techStack')}</p>
       </footer>
     </div>
   );

@@ -12,6 +12,7 @@ import {
   Save,
 } from 'lucide-react';
 import { api } from '../services/api';
+import { useTranslation } from '../hooks/useTranslation';
 import {
   AppSettings,
   AudioBitrate,
@@ -31,6 +32,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   onSettingsSaved,
 }) => {
+  const { t } = useTranslation();
+
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<{
@@ -83,7 +86,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     } catch (err: any) {
       setStatusMessage({
         type: 'error',
-        text: `Failed to load settings: ${err.message || err}`,
+        text: t('settings.saveError', { error: err.message || err }),
       });
     } finally {
       setIsLoading(false);
@@ -127,7 +130,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
       setStatusMessage({
         type: 'success',
-        text: 'Settings saved & encrypted with Windows DPAPI successfully.',
+        text: t('settings.saveSuccess'),
       });
       if (onSettingsSaved) {
         onSettingsSaved(updated);
@@ -135,7 +138,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     } catch (err: any) {
       setStatusMessage({
         type: 'error',
-        text: `Failed saving settings: ${err.message || err}`,
+        text: t('settings.saveError', { error: err.message || err }),
       });
     } finally {
       setIsSaving(false);
@@ -145,7 +148,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleReset = async () => {
     if (
       !window.confirm(
-        'Reset all settings to default values? This will clear any saved proxy and preferences.'
+        t('settings.resetDefaults') + '?'
       )
     ) {
       return;
@@ -167,7 +170,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setSplitChapters(defs.split_chapters);
       setStatusMessage({
         type: 'success',
-        text: 'Settings reset to factory defaults.',
+        text: t('settings.saveSuccess'),
       });
       if (onSettingsSaved) {
         onSettingsSaved(defs);
@@ -175,7 +178,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     } catch (err: any) {
       setStatusMessage({
         type: 'error',
-        text: `Reset failed: ${err.message || err}`,
+        text: t('settings.saveError', { error: err.message || err }),
       });
     } finally {
       setIsSaving(false);
@@ -185,30 +188,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#030712]/80 backdrop-blur-xl animate-in fade-in duration-200">
-      <div className="glass-panel rounded-3xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-white/10 relative">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-[#030712]/80 backdrop-blur-xl animate-in fade-in duration-200">
+      <div className="glass-panel rounded-3xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200 dark:border-white/10 relative">
         {/* Subtle Specular Rim */}
-        <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent pointer-events-none" />
+        <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-slate-400/20 dark:via-white/20 to-transparent pointer-events-none" />
 
         {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between bg-white/[0.02]">
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between bg-slate-50/50 dark:bg-white/[0.02]">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600/20 to-violet-600/20 text-blue-400 border border-blue-500/25 flex items-center justify-center shadow-inner">
+            <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-gradient-to-tr dark:from-blue-600/20 dark:to-violet-600/20 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-500/25 flex items-center justify-center shadow-inner">
               <Settings className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-white tracking-tight">
-                Application Preferences & Security
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white tracking-tight">
+                {t('settings.title')}
               </h2>
-              <p className="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
-                <Shield className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Encrypted at rest with Windows DPAPI (OWASP ASVS V6 & V8)</span>
+              <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
+                <Shield className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>{t('settings.securitySubtitle')}</span>
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="text-slate-400 hover:text-white p-1.5 rounded-xl glass-pill hover:bg-white/[0.08] transition-colors"
+            className="text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white p-1.5 rounded-xl glass-pill hover:bg-slate-200 dark:hover:bg-white/[0.08] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -220,14 +223,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div
               className={`p-3 rounded-xl border flex items-center gap-2.5 text-xs font-medium ${
                 statusMessage.type === 'success'
-                  ? 'bg-emerald-950/40 border-emerald-800/50 text-emerald-300'
-                  : 'bg-rose-950/40 border-rose-800/50 text-rose-300'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/50 text-emerald-800 dark:text-emerald-300'
+                  : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/50 text-rose-800 dark:text-rose-300'
               }`}
             >
               {statusMessage.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               ) : (
-                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
               )}
               <span>{statusMessage.text}</span>
             </div>
@@ -236,43 +239,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <form onSubmit={handleSave} id="settings-form" className="space-y-5">
             {/* Proxy URL Configuration */}
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
-                <Globe className="w-3.5 h-3.5 text-indigo-400" />
-                <span>Proxy URL (HTTP / HTTPS / SOCKS5)</span>
+              <label className="text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                <Globe className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                <span>{t('settings.proxyUrl')}</span>
               </label>
               <input
                 type="text"
                 value={proxyUrl}
                 onChange={(e) => setProxyUrl(e.target.value)}
-                placeholder="e.g. http://127.0.0.1:8080 or socks5://127.0.0.1:1080"
-                className="w-full bg-[#030712]/80 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/20 font-mono backdrop-blur-md"
+                placeholder={t('settings.proxyPlaceholder')}
+                className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/20 font-mono backdrop-blur-md"
               />
               <p className="text-[11px] text-slate-500">
-                Used by yt-dlp to route video queries and bypass geographical region locks.
-                Proxy credentials are cryptographically protected using Windows CryptProtectData.
+                {t('settings.proxyHelp')}
               </p>
             </div>
 
             {/* Default Download Directory */}
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
-                <Folder className="w-3.5 h-3.5 text-blue-400" />
-                <span>Default Download Directory</span>
+              <label className="text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                <Folder className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                <span>{t('settings.outputDir')}</span>
               </label>
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={defaultDownloadDir}
                   onChange={(e) => setDefaultDownloadDir(e.target.value)}
-                  placeholder="Defaults to user Downloads/YouTube folder"
-                  className="flex-1 bg-[#030712]/80 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/20 font-mono backdrop-blur-md"
+                  placeholder={t('bulkInput.defaultFolder')}
+                  className="flex-1 bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/20 font-mono backdrop-blur-md"
                 />
                 <button
                   type="button"
                   onClick={handleBrowseFolder}
-                  className="px-3.5 py-2.5 glass-pill hover:bg-white/[0.08] text-slate-200 text-xs font-medium rounded-xl transition-all"
+                  className="px-3.5 py-2.5 glass-pill hover:bg-slate-200 dark:hover:bg-white/[0.08] text-slate-700 dark:text-slate-200 text-xs font-medium rounded-xl transition-all"
                 >
-                  Browse...
+                  {t('common.browse')}
                 </button>
               </div>
             </div>
@@ -280,8 +282,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {/* Folder Organization Template & Throttling */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-300">
-                  Subfolder Organization
+                <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                  {t('settings.defaultTemplate')}
                 </label>
                 <select
                   value={folderTemplate}
@@ -290,18 +292,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       e.target.value as FolderOrganizationTemplate
                     )
                   }
-                  className="w-full bg-[#030712]/80 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
+                  className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
                 >
-                  <option value="flat">Flat (All files in target directory)</option>
-                  <option value="by_uploader">By Uploader / Channel Name</option>
-                  <option value="by_date">By Upload Month (YYYY-MM)</option>
+                  <option value="flat">{t('bulkInput.templateFlat')}</option>
+                  <option value="by_uploader">{t('bulkInput.templateUploader')}</option>
+                  <option value="by_date">{t('bulkInput.templateDate')}</option>
                 </select>
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
-                  <Gauge className="w-3.5 h-3.5 text-blue-400" />
-                  <span>Bandwidth Limit (KB/s)</span>
+                <label className="text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                  <Gauge className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                  <span>{t('settings.rateLimit')}</span>
                 </label>
                 <input
                   type="number"
@@ -309,8 +311,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   step="50"
                   value={rateLimitKbps}
                   onChange={(e) => setRateLimitKbps(e.target.value)}
-                  placeholder="Unlimited"
-                  className="w-full bg-[#030712]/80 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
+                  placeholder={t('settings.rateLimitPlaceholder')}
+                  className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
                 />
               </div>
             </div>
@@ -318,99 +320,99 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {/* Default Format & Quality Presets */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-300">
-                  Default Mode
+                <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                  {t('settings.defaultFormat')}
                 </label>
                 <select
                   value={defaultMode}
                   onChange={(e) =>
                     setDefaultMode(e.target.value as DownloadMode)
                   }
-                  className="w-full bg-[#030712]/80 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
+                  className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
                 >
-                  <option value="mp3">Compressed MP3 Audio</option>
-                  <option value="video">MP4 High Quality Video</option>
+                  <option value="mp3">{t('bulkInput.formatMp3')}</option>
+                  <option value="video">{t('bulkInput.formatVideo')}</option>
                 </select>
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-300">
-                  Default MP3 Bitrate
+                <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                  {t('settings.defaultBitrate')}
                 </label>
                 <select
                   value={defaultAudioBitrate}
                   onChange={(e) =>
                     setDefaultAudioBitrate(e.target.value as AudioBitrate)
                   }
-                  className="w-full bg-[#030712]/80 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
+                  className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
                 >
-                  <option value="320">320 kbps (High Quality CBR)</option>
-                  <option value="192">192 kbps (Standard CBR)</option>
-                  <option value="128">128 kbps (Compact CBR)</option>
-                  <option value="V0">V0 (~245 kbps Transparent VBR)</option>
-                  <option value="V2">V2 (~190 kbps Efficient VBR)</option>
+                  <option value="320">{t('bulkInput.bitrate320')}</option>
+                  <option value="192">{t('bulkInput.bitrate192')}</option>
+                  <option value="128">{t('bulkInput.bitrate128')}</option>
+                  <option value="V0">{t('bulkInput.bitrateV0')}</option>
+                  <option value="V2">{t('bulkInput.bitrateV2')}</option>
                 </select>
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-300">
-                  Default Video Quality
+                <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                  {t('settings.defaultQuality')}
                 </label>
                 <select
                   value={defaultVideoQuality}
                   onChange={(e) =>
                     setDefaultVideoQuality(e.target.value as VideoQuality)
                   }
-                  className="w-full bg-[#030712]/80 border border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
+                  className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
                 >
-                  <option value="1080p">1080p Full HD</option>
-                  <option value="720p">720p HD</option>
-                  <option value="best">Best Available (4K/Source)</option>
+                  <option value="1080p">{t('bulkInput.res1080p')}</option>
+                  <option value="720p">{t('bulkInput.res720p')}</option>
+                  <option value="best">{t('bulkInput.resBest')}</option>
                 </select>
               </div>
             </div>
 
             {/* Audio & Processing Toggles */}
-            <div className="border border-white/[0.06] rounded-2xl p-4 bg-white/[0.015] backdrop-blur-md space-y-3">
-              <h4 className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
-                Audio Processing & Metadata Defaults
+            <div className="border border-slate-200 dark:border-white/[0.06] rounded-2xl p-4 bg-slate-50/50 dark:bg-white/[0.015] backdrop-blur-md space-y-3">
+              <h4 className="text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                {t('settings.audioAndWorkflow')}
               </h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-300">
-                <label className="flex items-center gap-2 cursor-pointer">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-700 dark:text-slate-300">
+                <label className="flex items-center gap-2 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={embedMetadata}
                     onChange={(e) => setEmbedMetadata(e.target.checked)}
-                    className="w-4 h-4 rounded bg-[#030712] border-white/20 text-blue-600 focus:ring-0"
+                    className="w-4 h-4 rounded border-slate-300 dark:border-white/20 text-blue-600 focus:ring-0"
                   />
-                  <span>Embed ID3v2 Tags & Cover Art</span>
+                  <span>{t('settings.embedMetadataLabel')}</span>
                 </label>
-                <label className="flex items-center gap-2 cursor-pointer">
+                <label className="flex items-center gap-2 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={normalizeAudio}
                     onChange={(e) => setNormalizeAudio(e.target.checked)}
-                    className="w-4 h-4 rounded bg-[#030712] border-white/20 text-blue-600 focus:ring-0"
+                    className="w-4 h-4 rounded border-slate-300 dark:border-white/20 text-blue-600 focus:ring-0"
                   />
-                  <span>EBU R128 Loudness Normalization</span>
+                  <span>{t('settings.normalizeAudioLabel')}</span>
                 </label>
-                <label className="flex items-center gap-2 cursor-pointer">
+                <label className="flex items-center gap-2 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={removeSponsors}
                     onChange={(e) => setRemoveSponsors(e.target.checked)}
-                    className="w-4 h-4 rounded bg-[#030712] border-white/20 text-blue-600 focus:ring-0"
+                    className="w-4 h-4 rounded border-slate-300 dark:border-white/20 text-blue-600 focus:ring-0"
                   />
-                  <span>Remove Non-Music / Sponsor Segments</span>
+                  <span>{t('settings.removeSponsorsLabel')}</span>
                 </label>
-                <label className="flex items-center gap-2 cursor-pointer">
+                <label className="flex items-center gap-2 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     checked={splitChapters}
                     onChange={(e) => setSplitChapters(e.target.checked)}
-                    className="w-4 h-4 rounded bg-[#030712] border-white/20 text-blue-600 focus:ring-0"
+                    className="w-4 h-4 rounded border-slate-300 dark:border-white/20 text-blue-600 focus:ring-0"
                   />
-                  <span>Split Video Chapters into Tracks</span>
+                  <span>{t('settings.splitChaptersLabel')}</span>
                 </label>
               </div>
             </div>
@@ -418,15 +420,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="px-6 py-4 border-t border-white/[0.08] flex items-center justify-between bg-white/[0.02]">
+        <div className="px-6 py-4 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-between bg-slate-50/50 dark:bg-white/[0.02]">
           <button
             type="button"
             onClick={handleReset}
             disabled={isSaving || isLoading}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 border border-rose-500/20 rounded-xl transition-colors disabled:opacity-40 active:scale-95"
+            className="flex items-center gap-1.5 px-3.5 py-2 text-xs text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 rounded-xl transition-colors disabled:opacity-40 active:scale-95"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset Defaults</span>
+            <span>{t('settings.resetDefaults')}</span>
           </button>
 
           <div className="flex items-center gap-2.5">
@@ -434,18 +436,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               type="button"
               onClick={onClose}
               disabled={isSaving}
-              className="px-4 py-2 text-xs font-medium text-slate-400 hover:text-white glass-pill hover:bg-white/[0.08] rounded-xl transition-all"
+              className="px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white glass-pill hover:bg-slate-200 dark:hover:bg-white/[0.08] rounded-xl transition-all"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
               form="settings-form"
               disabled={isSaving || isLoading}
-              className="glass-button-glow flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white rounded-xl shadow-lg transition-all disabled:opacity-40 active:scale-95"
+              className="glass-button-glow flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white rounded-xl shadow-md transition-all disabled:opacity-40 active:scale-95"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>{isSaving ? 'Saving...' : 'Save Settings'}</span>
+              <span>{isSaving ? t('common.saving') : t('settings.saveSettings')}</span>
             </button>
           </div>
         </div>
