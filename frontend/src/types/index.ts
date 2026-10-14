@@ -151,3 +151,23 @@ export interface UpdateAppSettingsRequest {
   rate_limit_kbps?: number | null;
 }
 
+export interface UpdateCheckResult {
+  update_available: boolean;
+  current_version: string;
+  latest_version: string;
+  release_name?: string | null;
+  release_notes?: string | null;
+  published_at?: string | null;
+  binary_url?: string | null;
+  checksums_url?: string | null;
+}
+
+export interface UpdateRunResult {
+  success: boolean;
+  current_version: string;
+  latest_version: string;
+  binary_path: string;
+  sha256: string;
+  message: string;
+}
+

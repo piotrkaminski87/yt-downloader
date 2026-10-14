@@ -1,5 +1,17 @@
-import React from 'react';
-import { Download, Settings, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowUpCircle,
+  CheckCircle2,
+  Download,
+  Loader2,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
+import { api } from '../services/api';
+import { UpdateCheckResult } from '../types';
 
 interface HeaderProps {
   isConnected: boolean;
@@ -7,6 +19,67 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({ isConnected, onOpenSettings }) => {
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [isUpdating, setIsUpdating] = useState<boolean>(false);
+  const [updateStatus, setUpdateStatus] = useState<'idle' | 'updating' | 'success' | 'error'>('idle');
+  const [updateError, setUpdateError] = useState<string | null>(null);
+
+  // Poll or check for yt-dlp updates on mount
+  useEffect(() => {
+    let isMounted = true;
+
+    const performUpdateCheck = async () => {
+      try {
+        const result = await api.checkUpdate();
+        if (isMounted) {
+          setUpdateInfo(result);
+        }
+      } catch (err) {
+        // Non-intrusive: silent fallback if offline
+        console.debug('Update check note:', err);
+      }
+    };
+
+    performUpdateCheck();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isConnected]);
+
+  const handleApplyUpdate = async () => {
+    if (isUpdating) return;
+    setIsUpdating(true);
+    setUpdateStatus('updating');
+    setUpdateError(null);
+
+    try {
+      const res = await api.runUpdate();
+      setUpdateStatus('success');
+      setUpdateInfo((prev) =>
+        prev
+          ? {
+              ...prev,
+              update_available: false,
+              current_version: res.latest_version,
+            }
+          : null
+      );
+      setTimeout(() => {
+        setUpdateStatus('idle');
+      }, 4000);
+    } catch (err: any) {
+      console.error('Failed applying yt-dlp update:', err);
+      setUpdateStatus('error');
+      setUpdateError(err.message || 'Update failed');
+      setTimeout(() => {
+        setUpdateStatus('idle');
+      }, 5000);
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
   return (
     <header className="sticky top-0 z-40 border-b border-white/[0.08] bg-[#030712]/70 backdrop-blur-2xl px-6 py-3.5 transition-all">
       <div className="max-w-6xl mx-auto flex items-center justify-between">
@@ -35,8 +108,40 @@ export const Header: React.FC<HeaderProps> = ({ isConnected, onOpenSettings }) =
           </div>
         </div>
 
-        {/* Status & Settings */}
+        {/* Status, Update Badge & Settings */}
         <div className="flex items-center gap-3">
+          {/* Non-intrusive Update Notification Badge */}
+          {updateInfo?.update_available && (
+            <button
+              onClick={handleApplyUpdate}
+              disabled={isUpdating}
+              title={`New yt-dlp release v${updateInfo.latest_version} available (currently active: v${updateInfo.current_version}). Click to download and verify with official SHA-256.`}
+              className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-blue-300 hover:text-white bg-blue-500/10 hover:bg-blue-500/20 active:scale-95 border border-blue-500/30 rounded-full transition-all duration-200 shadow-[0_0_15px_rgba(59,130,246,0.15)] group"
+            >
+              {isUpdating ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 text-blue-400 animate-spin" />
+                  <span>Verifying SHA-256...</span>
+                </>
+              ) : updateStatus === 'success' ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                  <span className="text-emerald-300">yt-dlp Updated!</span>
+                </>
+              ) : updateStatus === 'error' ? (
+                <span className="text-rose-400" title={updateError || 'Update failed'}>
+                  Update Failed
+                </span>
+              ) : (
+                <>
+                  <Sparkles className="w-3.5 h-3.5 text-blue-400 group-hover:rotate-12 transition-transform" />
+                  <span>Update yt-dlp to v{updateInfo.latest_version}</span>
+                  <ArrowUpCircle className="w-3 h-3 text-blue-300" />
+                </>
+              )}
+            </button>
+          )}
+
           {isConnected ? (
             <span className="inline-flex items-center gap-2 text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-3 py-1 rounded-full font-medium shadow-[0_0_15px_rgba(16,185,129,0.15)]">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -65,5 +170,3 @@ export const Header: React.FC<HeaderProps> = ({ isConnected, onOpenSettings }) =
     </header>
   );
 };
-
-

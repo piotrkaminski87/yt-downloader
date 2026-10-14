@@ -9,6 +9,8 @@ import {
   TaskListResponse,
   TaskProgress,
   UpdateAppSettingsRequest,
+  UpdateCheckResult,
+  UpdateRunResult,
 } from '../types';
 
 declare global {
@@ -287,6 +289,22 @@ export const api = {
    */
   async resetSettings(): Promise<AppSettings> {
     return request<AppSettings>('/api/settings/reset', {
+      method: 'POST',
+    });
+  },
+
+  /**
+   * Query GitHub releases for available yt-dlp updates.
+   */
+  async checkUpdate(force: boolean = false): Promise<UpdateCheckResult> {
+    return request<UpdateCheckResult>(`/api/update/check?force=${force}`);
+  },
+
+  /**
+   * Download and install the latest yt-dlp binary with SHA-256 supply chain verification.
+   */
+  async runUpdate(): Promise<UpdateRunResult> {
+    return request<UpdateRunResult>('/api/update/run', {
       method: 'POST',
     });
   },

@@ -64,6 +64,7 @@ from backend.app.security import (
     validate_download_directory,
     verify_app_token,
 )
+from backend.app.updater import UpdateCheckResult, UpdateRunResult
 from backend.app.url_sanitizer import extract_and_sanitize_youtube_urls
 from backend.app.ws import ws_manager
 
@@ -312,6 +313,17 @@ def create_app(
             cfg.HOST,
             cfg.PORT,
         )
+
+        # Asynchronously check for yt-dlp binary updates in background on startup (ASVS V10.3)
+        async def background_update_check() -> None:
+            try:
+                from backend.app.updater import updater
+                await updater.check_for_update()
+            except Exception as err:
+                logger.debug("Background startup update check note: %s", err)
+
+        asyncio.create_task(background_update_check())
+
         yield
         task_manager.shutdown()
         logger.info("FastAPI secure desktop backend stopped")
@@ -816,6 +828,45 @@ def create_app(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err)) from err
         except FileNotFoundError as err:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(err)) from err
+
+    # --------------------------------------------------------------------------
+    # REST Endpoints - Secure yt-dlp Self-Updater (OWASP ASVS V10.3)
+    # --------------------------------------------------------------------------
+
+    @app.get("/api/update/check", response_model=UpdateCheckResult)
+    @app.get("/api/v1/update/check", response_model=UpdateCheckResult)
+    async def check_update_endpoint(force: bool = False) -> UpdateCheckResult:
+        """Query official GitHub releases to check for newer yt-dlp versions."""
+        from backend.app.updater import updater
+        try:
+            return await updater.check_for_update(force=force)
+        except Exception as err:
+            logger.warning("Failed querying yt-dlp updates: %s", err)
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Failed checking for updates: {err}",
+            ) from err
+
+    @app.post("/api/update/run", response_model=UpdateRunResult)
+    @app.post("/api/v1/update/run", response_model=UpdateRunResult)
+    async def run_update_endpoint() -> UpdateRunResult:
+        """Download latest yt-dlp binary, verify SHA-256 against official manifest, and install atomically."""
+        from backend.app.security import BinaryIntegrityError
+        from backend.app.updater import updater
+        try:
+            return await updater.run_update()
+        except BinaryIntegrityError as err:
+            logger.critical("Supply chain verification failed during update: %s", err)
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=str(err),
+            ) from err
+        except Exception as err:
+            logger.error("Error executing self-update: %s", err, exc_info=True)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Self-update failed: {err}",
+            ) from err
 
     # --------------------------------------------------------------------------
     # WebSocket Endpoints - Real-time Progress Streaming (ASVS V13)
