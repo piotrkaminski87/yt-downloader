@@ -15,10 +15,12 @@ import sys
 import time
 import urllib.parse
 from contextlib import asynccontextmanager
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
-from typing import Any, AsyncGenerator, Dict, Optional, Sequence
+from typing import Any, AsyncGenerator, Dict, List, Optional, Sequence
+from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect, status
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -27,10 +29,17 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from backend.app.config import Settings, settings
 from backend.app.downloader import task_manager
 from backend.app.schemas import (
+    AudioBitrate,
+    BatchCreateTasksRequest,
+    BatchCreateTasksResponse,
     CreateDownloadTaskRequest,
+    GlobalProgress,
+    SanitizeUrlsRequest,
+    SanitizeUrlsResponse,
     TaskCancelResponse,
     TaskListResponse,
     TaskProgress,
+    VideoQuality,
 )
 from backend.app.security import (
     PathTraversalError,
@@ -39,9 +48,27 @@ from backend.app.security import (
     validate_download_directory,
     verify_app_token,
 )
+from backend.app.url_sanitizer import extract_and_sanitize_youtube_urls
 from backend.app.ws import ws_manager
 
 logger = logging.getLogger("yt_downloader.server")
+
+# ==============================================================================
+# Rotating File Logger (OWASP ASVS V7.4)
+# ==============================================================================
+LOGS_DIR = settings.BASE_DIR / "logs"
+LOGS_DIR.mkdir(parents=True, exist_ok=True)
+_app_file_handler = RotatingFileHandler(
+    LOGS_DIR / "app.log",
+    maxBytes=10 * 1024 * 1024,  # 10 MB rotating threshold
+    backupCount=5,
+    encoding="utf-8",
+)
+_app_file_handler.setLevel(logging.INFO)
+_app_file_handler.setFormatter(
+    logging.Formatter("%(asctime)s [%(levelname)s] [%(name)s]: %(message)s")
+)
+logging.getLogger("yt_downloader").addHandler(_app_file_handler)
 
 
 # ==============================================================================
@@ -291,6 +318,39 @@ def create_app(
     app.add_middleware(AppTokenAuthMiddleware, session_token=session_token)
 
     # --------------------------------------------------------------------------
+    # Global Exception Handlers (OWASP ASVS V7.4)
+    # --------------------------------------------------------------------------
+
+    @app.exception_handler(HTTPException)
+    async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
+        """Preserve structured HTTP errors with client-facing details."""
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.detail},
+            headers=exc.headers,
+        )
+
+    @app.exception_handler(Exception)
+    async def global_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        """Catch-all unhandled exception handler logging full stack traces to rotating file."""
+        correlation_id = str(uuid4())
+        logger.error(
+            "Unhandled server exception [Correlation-ID: %s] on %s %s: %s",
+            correlation_id,
+            request.method,
+            request.url.path,
+            exc,
+            exc_info=True,
+        )
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={
+                "detail": "An internal server error occurred.",
+                "correlation_id": correlation_id,
+            },
+        )
+
+    # --------------------------------------------------------------------------
     # REST Endpoints - System & Diagnostics
     # --------------------------------------------------------------------------
 
@@ -337,6 +397,20 @@ def create_app(
             ) from err
 
     # --------------------------------------------------------------------------
+    # REST Endpoints - URL Sanitization & Bulk Extraction (ASVS V5.1)
+    # --------------------------------------------------------------------------
+
+    @app.post("/api/sanitize-urls", response_model=SanitizeUrlsResponse)
+    @app.post("/api/v1/sanitize-urls", response_model=SanitizeUrlsResponse)
+    async def sanitize_urls_endpoint(payload: SanitizeUrlsRequest) -> SanitizeUrlsResponse:
+        """Extract, sanitize, normalize, and deduplicate YouTube URLs from freeform text."""
+        result = extract_and_sanitize_youtube_urls(payload.raw_text)
+        return SanitizeUrlsResponse(
+            valid_urls=result["valid_urls"],
+            discarded_count=result["discarded_count"],
+        )
+
+    # --------------------------------------------------------------------------
     # REST Endpoints - Download Tasks & Queue Management (OWASP ASVS V5 & V12)
     # --------------------------------------------------------------------------
 
@@ -351,7 +425,7 @@ def create_app(
         status_code=status.HTTP_201_CREATED,
     )
     async def create_download_task(payload: CreateDownloadTaskRequest) -> TaskProgress:
-        """Enqueue a new YouTube download or MP3 extraction task (ASVS V5 & V12)."""
+        """Enqueue a single YouTube download or MP3 extraction task (ASVS V5 & V12)."""
         try:
             return task_manager.enqueue_task(payload)
         except PathTraversalError as err:
@@ -371,11 +445,84 @@ def create_app(
                 detail="Internal error enqueuing download task.",
             ) from err
 
+    @app.post(
+        "/api/tasks/batch",
+        response_model=BatchCreateTasksResponse,
+        status_code=status.HTTP_201_CREATED,
+    )
+    @app.post(
+        "/api/v1/tasks/batch",
+        response_model=BatchCreateTasksResponse,
+        status_code=status.HTTP_201_CREATED,
+    )
+    async def batch_create_tasks_endpoint(payload: BatchCreateTasksRequest) -> BatchCreateTasksResponse:
+        """Clean raw text, extract YouTube links, and enqueue all valid URLs in batch."""
+        clean_result = extract_and_sanitize_youtube_urls(payload.raw_text)
+        valid_urls = clean_result["valid_urls"]
+        discarded_count = clean_result["discarded_count"]
+
+        # Parse quality presets
+        video_quality = VideoQuality.P1080
+        audio_bitrate = AudioBitrate.B320
+        if payload.quality:
+            q_clean = payload.quality.strip().lower()
+            if q_clean in {"720p", "1080p", "best"}:
+                video_quality = VideoQuality(q_clean)
+            if q_clean in {"128", "192", "320"}:
+                audio_bitrate = AudioBitrate(q_clean)
+
+        enqueued_tasks: List[TaskProgress] = []
+        for url in valid_urls:
+            task_req = CreateDownloadTaskRequest(
+                url=url,
+                mode=payload.mode,
+                video_quality=video_quality,
+                audio_bitrate=audio_bitrate,
+                target_dir=payload.output_dir,
+                noplaylist=True,
+            )
+            task = task_manager.enqueue_task(task_req)
+            enqueued_tasks.append(task)
+
+        return BatchCreateTasksResponse(
+            enqueued_count=len(enqueued_tasks),
+            discarded_count=discarded_count,
+            tasks=enqueued_tasks,
+            global_progress=task_manager.get_global_progress(),
+        )
+
+    @app.post("/api/tasks/{task_id}/retry", response_model=TaskProgress)
+    @app.post("/api/v1/tasks/{task_id}/retry", response_model=TaskProgress)
+    async def retry_download_task(task_id: str) -> TaskProgress:
+        """Re-enqueue a failed or cancelled download task."""
+        task = task_manager.get_task(task_id)
+        if not task:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Task '{task_id}' not found.",
+            )
+        try:
+            retried = task_manager.retry_task(task_id)
+            if not retried:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Task '{task_id}' not found.",
+                )
+            return retried
+        except ValueError as err:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(err),
+            ) from err
+
     @app.get("/api/tasks", response_model=TaskListResponse)
     @app.get("/api/v1/tasks", response_model=TaskListResponse)
     async def list_download_tasks() -> TaskListResponse:
-        """Fetch current snapshots of all registered download tasks."""
-        return TaskListResponse(tasks=task_manager.get_all_tasks())
+        """Fetch current snapshots of all registered download tasks and global progress."""
+        return TaskListResponse(
+            tasks=task_manager.get_all_tasks(),
+            global_progress=task_manager.get_global_progress(),
+        )
 
     @app.get("/api/tasks/{task_id}", response_model=TaskProgress)
     @app.get("/api/v1/tasks/{task_id}", response_model=TaskProgress)
@@ -416,11 +563,13 @@ def create_app(
         """Internal handler managing WebSocket client connection and event lifecycle."""
         await ws_manager.connect(websocket)
         try:
-            # Immediately send initial snapshot of all tasks to new subscriber
+            # Immediately send initial snapshot of all tasks and global progress
             tasks = task_manager.get_all_tasks()
+            global_progress = task_manager.get_global_progress()
             await websocket.send_json({
                 "event": "snapshot",
                 "tasks": [t.model_dump() for t in tasks],
+                "global_progress": global_progress.model_dump(),
             })
 
             while True:

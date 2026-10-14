@@ -90,3 +90,4 @@ class ConnectionManager:
 
 # Global singleton manager instance
 ws_manager = ConnectionManager()
+

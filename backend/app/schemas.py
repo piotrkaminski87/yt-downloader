@@ -193,13 +193,66 @@ class TaskProgress(BaseModel):
     eta_seconds: Optional[int] = None
     error_message: Optional[str] = None
     output_path: Optional[str] = None
+    target_dir: Optional[str] = None
     created_at: float
     updated_at: float
 
 
-class TaskListResponse(BaseModel):
-    """Response containing list of active and completed tasks."""
+class GlobalProgress(BaseModel):
+    """Aggregated global progress metrics across all tasks in current session/batch."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    total_files: int = 0
+    completed_files: int = 0
+    failed_files: int = 0
+    active_files: int = 0
+    queued_files: int = 0
+    overall_progress_percent: float = Field(default=0.0, ge=0.0, le=100.0)
+    total_speed_bps: float = 0.0
+    overall_eta_seconds: Optional[int] = None
+
+
+class SanitizeUrlsRequest(BaseModel):
+    """Payload to clean and extract YouTube links from messy freeform text."""
+    raw_text: str = Field(..., description="Arbitrary text containing one or more YouTube URLs")
+
+
+class SanitizeUrlsResponse(BaseModel):
+    """Result of bulk URL extraction and sanitization."""
+    valid_urls: List[str]
+    discarded_count: int
+
+
+class BatchCreateTasksRequest(BaseModel):
+    """Payload to sanitize raw text and enqueue all extracted YouTube links in batch."""
+
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    raw_text: str = Field(..., description="Raw multiline text or list containing YouTube URLs")
+    mode: DownloadMode = Field(default=DownloadMode.MP3, description="Target format (mp3 or video)")
+    quality: Optional[str] = Field(
+        default=None,
+        description="Quality setting: video resolution ('720p', '1080p', 'best') or MP3 bitrate ('128', '192', '320')",
+    )
+    output_dir: Optional[str] = Field(
+        default=None,
+        description="Target download directory path",
+    )
+
+
+class BatchCreateTasksResponse(BaseModel):
+    """Summary of batch task creation."""
+    enqueued_count: int
+    discarded_count: int
     tasks: List[TaskProgress]
+    global_progress: GlobalProgress
+
+
+class TaskListResponse(BaseModel):
+    """Response containing list of active and completed tasks along with global progress."""
+    tasks: List[TaskProgress]
+    global_progress: Optional[GlobalProgress] = None
 
 
 class TaskCancelResponse(BaseModel):
@@ -211,5 +264,8 @@ class TaskCancelResponse(BaseModel):
 
 class WebSocketProgressMessage(BaseModel):
     """Message payload sent over WebSocket stream for progress updates."""
-    event: Literal["task_update", "task_completed", "task_error", "task_cancelled"]
-    task: TaskProgress
+    event: Literal["task_update", "task_completed", "task_error", "task_cancelled", "snapshot"]
+    task: Optional[TaskProgress] = None
+    tasks: Optional[List[TaskProgress]] = None
+    global_progress: Optional[GlobalProgress] = None
+

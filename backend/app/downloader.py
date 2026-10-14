@@ -27,6 +27,7 @@ from backend.app.schemas import (
     AudioBitrate,
     CreateDownloadTaskRequest,
     DownloadMode,
+    GlobalProgress,
     TaskProgress,
     TaskStatus,
     VideoQuality,
@@ -64,7 +65,7 @@ class TaskManager:
         self._tasks: Dict[str, TaskProgress] = {}
         self._cancel_events: Dict[str, threading.Event] = {}
         self._temp_files: Dict[str, List[Path]] = {}
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._last_broadcast_time: Dict[str, float] = {}
 
     def set_allowed_roots(self, roots: Optional[List[Path | str]]) -> None:
@@ -81,6 +82,68 @@ class TaskManager:
         """Fetch current snapshots of all registered tasks."""
         with self._lock:
             return [task.model_copy() for task in self._tasks.values()]
+
+    def get_global_progress(self) -> GlobalProgress:
+        """Calculate thread-safe aggregate progress metrics across all tasks in current batch."""
+        with self._lock:
+            tasks = list(self._tasks.values())
+
+        total_files = len(tasks)
+        if total_files == 0:
+            return GlobalProgress()
+
+        completed_files = sum(1 for t in tasks if t.status == TaskStatus.COMPLETED)
+        failed_files = sum(1 for t in tasks if t.status == TaskStatus.ERROR)
+        active_tasks = [
+            t for t in tasks if t.status in {TaskStatus.DOWNLOADING, TaskStatus.COMPRESSING_MP3}
+        ]
+        active_files = len(active_tasks)
+        queued_files = sum(1 for t in tasks if t.status == TaskStatus.QUEUED)
+
+        # Average progress across non-cancelled tasks
+        non_cancelled = [t for t in tasks if t.status != TaskStatus.CANCELLED]
+        if non_cancelled:
+            overall_progress = round(
+                sum(t.progress_percent for t in non_cancelled) / len(non_cancelled),
+                2,
+            )
+        else:
+            overall_progress = 0.0
+
+        # Sum of speed across active workers
+        total_speed = round(sum((t.speed_bps or 0.0) for t in active_tasks), 2)
+
+        # Batch estimated remaining time
+        overall_eta: Optional[int] = None
+        remaining_bytes = sum(
+            (t.total_bytes - t.downloaded_bytes)
+            for t in active_tasks
+            if t.total_bytes and t.total_bytes > t.downloaded_bytes
+        )
+        if total_speed > 0 and remaining_bytes > 0:
+            overall_eta = int(remaining_bytes / total_speed)
+        else:
+            etas = [t.eta_seconds for t in active_tasks if t.eta_seconds is not None]
+            overall_eta = max(etas) if etas else None
+
+        return GlobalProgress(
+            total_files=total_files,
+            completed_files=completed_files,
+            failed_files=failed_files,
+            active_files=active_files,
+            queued_files=queued_files,
+            overall_progress_percent=overall_progress,
+            total_speed_bps=total_speed,
+            overall_eta_seconds=overall_eta,
+        )
+
+    def _broadcast_event(self, event_type: str, task: TaskProgress) -> None:
+        """Thread-safe event broadcast bundling task progress and current global progress."""
+        ws_manager.broadcast_sync({
+            "event": event_type,
+            "task": task.model_dump(),
+            "global_progress": self.get_global_progress().model_dump(),
+        })
 
     def cancel_task(self, task_id: str) -> bool:
         """Request immediate cancellation of a queued or actively downloading task."""
@@ -102,11 +165,67 @@ class TaskManager:
             task_copy = task.model_copy()
 
         logger.info("Task %s flagged for cancellation", task_id)
-        ws_manager.broadcast_sync({
-            "event": "task_cancelled",
-            "task": task_copy.model_dump(),
-        })
+        self._broadcast_event("task_cancelled", task_copy)
         return True
+
+    def retry_task(self, task_id: str) -> Optional[TaskProgress]:
+        """Re-enqueue a failed or cancelled task."""
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if not task:
+                return None
+
+            if task.status not in {TaskStatus.ERROR, TaskStatus.CANCELLED}:
+                raise ValueError(
+                    f"Task '{task_id}' cannot be retried because it is in '{task.status.value}' state. "
+                    "Only failed or cancelled tasks can be retried."
+                )
+
+            now = time.time()
+            task.status = TaskStatus.QUEUED
+            task.progress_percent = 0.0
+            task.downloaded_bytes = 0
+            task.total_bytes = None
+            task.speed_bps = None
+            task.eta_seconds = None
+            task.error_message = None
+            task.output_path = None
+            task.updated_at = now
+
+            req = CreateDownloadTaskRequest(
+                url=task.url,
+                mode=task.mode,
+                video_quality=task.video_quality,
+                audio_bitrate=task.audio_bitrate,
+                target_dir=task.target_dir,
+            )
+
+            cancel_event = threading.Event()
+            self._cancel_events[task_id] = cancel_event
+            self._temp_files[task_id] = []
+            self._last_broadcast_time[task_id] = 0.0
+
+            raw_target_dir = req.target_dir or str(settings.default_download_dir)
+            resolved_dir = validate_download_directory(
+                raw_target_dir,
+                allowed_roots=self._allowed_roots,
+            )
+            resolved_dir.mkdir(parents=True, exist_ok=True)
+
+            task_copy = task.model_copy()
+
+        self._broadcast_event("task_update", task_copy)
+
+        self._executor.submit(
+            self._execute_download,
+            task_id=task_id,
+            request=req,
+            output_dir=resolved_dir,
+            cancel_event=cancel_event,
+        )
+
+        logger.info("Retried and re-enqueued task %s (%s)", task_id, task.url)
+        return task_copy
 
     def enqueue_task(self, request: CreateDownloadTaskRequest) -> TaskProgress:
         """Validate destination path, instantiate task, and submit to bounded ThreadPool."""
@@ -133,6 +252,7 @@ class TaskManager:
             video_quality=request.video_quality,
             audio_bitrate=request.audio_bitrate,
             status=TaskStatus.QUEUED,
+            target_dir=str(resolved_dir),
             created_at=now,
             updated_at=now,
         )
@@ -145,11 +265,8 @@ class TaskManager:
             self._temp_files[task_id] = []
             self._last_broadcast_time[task_id] = 0.0
 
-        # Broadcast initial QUEUED state
-        ws_manager.broadcast_sync({
-            "event": "task_update",
-            "task": task.model_dump(),
-        })
+        # Broadcast initial QUEUED state with global progress
+        self._broadcast_event("task_update", task)
 
         # Submit to bounded thread pool
         self._executor.submit(
@@ -357,10 +474,7 @@ class TaskManager:
 
             if should_broadcast:
                 self._last_broadcast_time[task_id] = now
-                ws_manager.broadcast_sync({
-                    "event": "task_update",
-                    "task": task_copy.model_dump(),
-                })
+                self._broadcast_event("task_update", task_copy)
 
         elif status == "finished":
             with self._lock:
@@ -379,10 +493,7 @@ class TaskManager:
                 task.updated_at = now
                 task_copy = task.model_copy()
 
-            ws_manager.broadcast_sync({
-                "event": "task_update",
-                "task": task_copy.model_dump(),
-            })
+            self._broadcast_event("task_update", task_copy)
 
     def _postprocessor_hook(
         self,
@@ -407,10 +518,7 @@ class TaskManager:
                 task.updated_at = now
                 task_copy = task.model_copy()
 
-            ws_manager.broadcast_sync({
-                "event": "task_update",
-                "task": task_copy.model_dump(),
-            })
+            self._broadcast_event("task_update", task_copy)
 
         elif status == "finished":
             output_file = d.get("filepath") or d.get("filename")
@@ -425,10 +533,7 @@ class TaskManager:
                 task.updated_at = now
                 task_copy = task.model_copy()
 
-            ws_manager.broadcast_sync({
-                "event": "task_completed",
-                "task": task_copy.model_dump(),
-            })
+            self._broadcast_event("task_completed", task_copy)
 
     def _update_task_status(self, task_id: str, new_status: TaskStatus) -> None:
         """Update task lifecycle state and broadcast event."""
@@ -440,10 +545,7 @@ class TaskManager:
             task.updated_at = time.time()
             task_copy = task.model_copy()
 
-        ws_manager.broadcast_sync({
-            "event": "task_update",
-            "task": task_copy.model_dump(),
-        })
+        self._broadcast_event("task_update", task_copy)
 
     def _mark_completed(self, task_id: str) -> None:
         """Mark task as successfully completed."""
@@ -456,10 +558,7 @@ class TaskManager:
             task.updated_at = time.time()
             task_copy = task.model_copy()
 
-        ws_manager.broadcast_sync({
-            "event": "task_completed",
-            "task": task_copy.model_dump(),
-        })
+        self._broadcast_event("task_completed", task_copy)
 
     def _mark_cancelled(self, task_id: str) -> None:
         """Mark task as cancelled by user."""
@@ -471,10 +570,7 @@ class TaskManager:
             task.updated_at = time.time()
             task_copy = task.model_copy()
 
-        ws_manager.broadcast_sync({
-            "event": "task_cancelled",
-            "task": task_copy.model_dump(),
-        })
+        self._broadcast_event("task_cancelled", task_copy)
 
     def _mark_error(self, task_id: str, error_msg: str) -> None:
         """Mark task as failed with sanitized error message (ASVS V7)."""
@@ -487,10 +583,7 @@ class TaskManager:
             task.updated_at = time.time()
             task_copy = task.model_copy()
 
-        ws_manager.broadcast_sync({
-            "event": "task_error",
-            "task": task_copy.model_dump(),
-        })
+        self._broadcast_event("task_error", task_copy)
 
     def _cleanup_partial_files(self, task_id: str) -> None:
         """Delete incomplete downloaded chunks and temporary files on abort/error."""
