@@ -32,6 +32,11 @@ WINDOWS_RESERVED_NAMES = frozenset(
 # Characters prohibited in Windows file and directory names
 INVALID_FILENAME_CHARS_REGEX = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
+# Unicode directional formatting and control characters (e.g. RTLO \u202e, LRO \u202d, zero-width characters, BOM)
+UNICODE_CONTROL_OR_BIDI_REGEX = re.compile(
+    r"[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff\u007f-\u009f]"
+)
+
 
 class SecurityError(Exception):
     """Base exception for all security-related failures."""
@@ -108,8 +113,14 @@ def sanitize_filename(filename: str, max_length: int = 255) -> str:
     if "\x00" in filename:
         raise PathTraversalError("Filename contains prohibited null byte.")
 
+    # Strip Unicode directional override / control characters (e.g. RTLO \u202e, LRO \u202d, zero-width chars)
+    cleaned = UNICODE_CONTROL_OR_BIDI_REGEX.sub("", filename)
+
     # Remove directory separators and trim
-    cleaned = filename.replace("\\", "_").replace("/", "_").strip(" .")
+    cleaned = cleaned.replace("\\", "_").replace("/", "_")
+
+    # Strip directory traversal sequences (.. and consecutive dots)
+    cleaned = re.sub(r"\.{2,}", "_", cleaned).strip(" ._")
 
     # Replace forbidden Windows characters
     cleaned = INVALID_FILENAME_CHARS_REGEX.sub("_", cleaned)

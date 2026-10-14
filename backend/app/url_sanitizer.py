@@ -173,3 +173,23 @@ def extract_and_sanitize_youtube_urls(raw_text: str) -> Dict[str, Any]:
         "discarded_count": discarded_count,
     }
 
+
+def sanitize_youtube_url(raw_url: str) -> tuple[str | None, str | None]:
+    """Validate and sanitize a single candidate YouTube URL.
+
+    Returns:
+        (canonical_url, None) on success, or (None, error_description) on failure.
+    """
+    if not raw_url or not raw_url.strip():
+        return None, "URL cannot be empty."
+
+    if not raw_url.strip().lower().startswith("https://"):
+        return None, "Prohibited scheme. Only 'https://' is allowed to prevent SSRF."
+
+    res = extract_and_sanitize_youtube_urls(raw_url)
+    if res["valid_urls"]:
+        return res["valid_urls"][0], None
+
+    return None, "Invalid or prohibited YouTube domain/structure."
+
+

@@ -568,6 +568,10 @@ def create_app(
 
     async def _handle_progress_websocket(websocket: WebSocket) -> None:
         """Internal handler managing WebSocket client connection and event lifecycle."""
+        try:
+            ws_manager.set_event_loop(asyncio.get_running_loop())
+        except RuntimeError:
+            pass
         await ws_manager.connect(websocket)
         try:
             # Immediately send initial snapshot of all tasks and global progress
