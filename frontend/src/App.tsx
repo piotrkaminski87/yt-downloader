@@ -187,6 +187,11 @@ export const App: React.FC = () => {
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
       />
+
+      {/* Application Footer */}
+      <footer className="border-t border-slate-200 dark:border-white/[0.06] py-5 px-6 text-center text-xs text-slate-500 dark:text-slate-400 font-medium">
+        <p>Youtube Downloader | Piotr Kamiński 2026</p>
+      </footer>
     </div>
   );
 };
