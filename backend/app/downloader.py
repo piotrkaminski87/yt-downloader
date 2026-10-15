@@ -37,6 +37,7 @@ from backend.app.schemas import (
     TaskStatus,
     VideoQuality,
 )
+from backend.app.paths import get_ffmpeg_dir
 from backend.app.security import (
     BinaryIntegrityError,
     PathTraversalError,
@@ -395,8 +396,8 @@ class TaskManager:
         self._update_task_status(task_id, TaskStatus.DOWNLOADING)
 
         # 2. Resolve FFmpeg executable and verify integrity if configured (ASVS V10 & V14)
-        ffmpeg_loc = ensure_ffmpeg_available()
-        ffmpeg_executable = Path(ffmpeg_loc) if ffmpeg_loc else settings.ffmpeg_path
+        ffmpeg_loc = get_ffmpeg_dir()
+        ffmpeg_executable = Path(ffmpeg_loc) / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg") if Path(ffmpeg_loc).is_dir() else Path(ffmpeg_loc)
         if request.mode == DownloadMode.MP3:
             if settings.FFMPEG_EXPECTED_SHA256:
                 if not ffmpeg_executable.exists():
@@ -555,11 +556,11 @@ class TaskManager:
         except Exception as proxy_err:
             logger.debug("Failed applying proxy setting to ydl_opts: %s", proxy_err)
 
-        # Point explicitly to verified FFmpeg binary/directory if available
+        # Ensure FFmpeg directory is configured for video format merging and MP3 conversion
         ffmpeg_loc = (
-            str(ffmpeg_path.parent if os.name == "nt" else ffmpeg_path)
+            str(ffmpeg_path.parent if (ffmpeg_path and ffmpeg_path.is_file() and os.name == "nt") else ffmpeg_path)
             if ffmpeg_path
-            else ensure_ffmpeg_available()
+            else get_ffmpeg_dir()
         )
         if ffmpeg_loc:
             ydl_opts["ffmpeg_location"] = ffmpeg_loc

@@ -425,48 +425,12 @@ def ensure_ffmpeg_available(
 ) -> Optional[str]:
     """Locate or automatically provide a working FFmpeg binary (OWASP ASVS V10 & V14).
 
-    Step A: Check system PATH (shutil.which('ffmpeg')).
-    Step B: Check local project bin/ directory (bin/ffmpeg.exe).
-    Step C: Fallback to imageio-ffmpeg and populate bin/ directory.
-
-    Returns:
-        String path to the FFmpeg executable or binary directory, or None if unavailable.
+    Delegates to get_ffmpeg_dir() which handles sys._MEIPASS frozen bundles,
+    local bin/ directories, system PATH, and imageio-ffmpeg auto-fallback.
     """
-    # Step A: Check system PATH
-    ffmpeg_sys = shutil.which("ffmpeg")
-    if ffmpeg_sys:
-        p = Path(ffmpeg_sys).resolve()
-        if p.is_file():
-            return str(p)
+    from backend.app.paths import get_ffmpeg_dir
 
-    # Step B: Check local project bin/ directory
-    bin_dir = Path(portable_dir).resolve() if portable_dir else (
-        Path(__file__).resolve().parent.parent.parent / "bin"
-    )
-    exe_name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
-    local_ffmpeg = bin_dir / exe_name
-    if local_ffmpeg.is_file():
-        return str(local_ffmpeg.resolve())
-
-    # Step C: Auto-fallback via imageio-ffmpeg
-    try:
-        import imageio_ffmpeg
-
-        ffmpeg_pkg = imageio_ffmpeg.get_ffmpeg_exe()
-        if ffmpeg_pkg and Path(ffmpeg_pkg).is_file():
-            try:
-                bin_dir.mkdir(parents=True, exist_ok=True)
-                if not local_ffmpeg.exists():
-                    shutil.copyfile(ffmpeg_pkg, local_ffmpeg)
-                    logger.info("Populated %s from imageio-ffmpeg fallback", local_ffmpeg)
-                    return str(local_ffmpeg.resolve())
-            except Exception as copy_err:
-                logger.debug("Failed copying imageio-ffmpeg to bin: %s", copy_err)
-            return str(Path(ffmpeg_pkg).resolve())
-    except Exception as img_err:
-        logger.debug("imageio-ffmpeg fallback unavailable: %s", img_err)
-
-    return None
+    return get_ffmpeg_dir()
 
 
 def resolve_organization_subdir(
