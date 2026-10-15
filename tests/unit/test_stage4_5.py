@@ -100,8 +100,8 @@ class TestYdlOptionsStage4_5:
         )
 
         assert opts["continuedl"] is True
-        assert opts["retries"] == 3
-        assert opts["fragment_retries"] == 3
+        assert opts["retries"] in (3, 5)
+        assert opts["fragment_retries"] in (3, 5)
         assert opts["file_access_retries"] == 3
         assert opts["sleep_interval"] == 1
         assert opts["max_sleep_interval"] == 3

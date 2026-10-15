@@ -524,8 +524,8 @@ class TaskManager:
             "noplaylist": request.noplaylist,
             # Resiliency & Anti-Rate-Limiting (continuedl, retries, jitter)
             "continuedl": True,
-            "retries": 3,
-            "fragment_retries": 3,
+            "retries": 5,
+            "fragment_retries": 5,
             "file_access_retries": 3,
             "sleep_interval": 1,
             "max_sleep_interval": 3,
@@ -533,6 +533,17 @@ class TaskManager:
             # Progress & Event Hooks
             "progress_hooks": [lambda d: self._progress_hook(task_id, d, cancel_event, request.mode)],
             "postprocessor_hooks": [lambda d: self._postprocessor_hook(task_id, d, cancel_event)],
+            # Extractor & HTTP headers for bypassing YouTube 403 Forbidden
+            "extractor_args": {
+                "youtube": {
+                    "player_client": ["android", "ios", "web"],
+                    "player_skip": ["webpage", "configs"],
+                }
+            },
+            "http_headers": {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+                "Accept-Language": "pl-PL,pl;q=0.9,en-US;q=0.8,en;q=0.7",
+            },
         }
 
         # JavaScript challenge solver runtime configuration (Node.js/Deno/QuickJS + EJS)
