@@ -319,8 +319,9 @@ class FolderSelectResponse(BaseModel):
 
 
 class FolderOpenRequest(BaseModel):
-    """Payload for opening directory in native file explorer."""
-    path: str = Field(..., description="Target directory path to reveal")
+    """Payload for opening directory or highlighting file in native file explorer."""
+    path: Optional[str] = Field(default=None, description="Target directory path to reveal")
+    file_path: Optional[str] = Field(default=None, description="Target file path to highlight in explorer")
 
 
 class FolderOpenResponse(BaseModel):
@@ -590,28 +591,38 @@ def create_app(
                     logger.warning("Selected folder rejected as unsafe: %s", path_str)
         return FolderSelectResponse(selected_folder=None, selected_path=None, cancelled=True)
 
+    @app.post("/api/open-folder", response_model=FolderOpenResponse)
     @app.post("/api/system/open-folder", response_model=FolderOpenResponse)
     @app.post("/api/v1/system/open-folder", response_model=FolderOpenResponse)
     async def open_folder_endpoint(payload: FolderOpenRequest) -> FolderOpenResponse:
-        """Safely open destination folder in OS File Explorer (OWASP ASVS V12)."""
-        target = payload.path.strip()
+        """Safely open destination folder or highlight specific file in OS File Explorer (OWASP ASVS V12)."""
+        target_file = (payload.file_path or "").strip()
+        target_dir = (payload.path or "").strip()
+        target = target_file or target_dir
         if not target:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing folder path.")
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing folder or file path.")
         resolved = Path(target).resolve()
-        if not resolved.exists() or not resolved.is_dir():
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Folder not found: {target}")
+        if not resolved.exists():
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Target path not found: {target}")
         try:
             if sys.platform == "win32":
-                os.startfile(str(resolved))  # nosec B606
+                import subprocess  # nosec B404
+                if target_file and resolved.is_file():
+                    subprocess.Popen(["explorer", f"/select,{os.path.normpath(str(resolved))}"])  # nosec B603 B607
+                else:
+                    os.startfile(str(resolved))  # nosec B606
             elif sys.platform == "darwin":
                 import subprocess  # nosec B404
-                subprocess.run(["open", str(resolved)], check=True)  # nosec B603 B607
+                if target_file and resolved.is_file():
+                    subprocess.run(["open", "-R", str(resolved)], check=True)  # nosec B603 B607
+                else:
+                    subprocess.run(["open", str(resolved)], check=True)  # nosec B603 B607
             else:
                 import subprocess  # nosec B404
-                subprocess.run(["xdg-open", str(resolved)], check=True)  # nosec B603 B607
+                subprocess.run(["xdg-open", str(resolved if resolved.is_dir() else resolved.parent)], check=True)  # nosec B603 B607
             return FolderOpenResponse(opened=True, path=str(resolved))
         except Exception as exc:
-            logger.error("Failed opening folder %s: %s", resolved, exc)
+            logger.error("Failed opening folder/file %s: %s", resolved, exc)
             raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
 
     # --------------------------------------------------------------------------
@@ -913,6 +924,7 @@ def create_app(
         """Fetch active application settings (with optional credential masking)."""
         data = settings_manager.get_all(mask_sensitive=mask_sensitive)
         data["status"] = "ok"
+        data["default_format"] = data.get("default_mode", "mp3")
         data["settings"] = {k: v for k, v in data.items() if k not in ("status", "settings")}
         return AppSettings(**data)
 
@@ -923,7 +935,14 @@ def create_app(
     async def update_app_settings(payload: UpdateAppSettingsRequest) -> AppSettings:
         """Update encrypted settings at rest using Windows DPAPI (ASVS V6.2 & V8.3)."""
         try:
-            updates = payload.model_dump(exclude_unset=True)
+            updates = payload.model_dump(mode="json", exclude_unset=True)
+
+            if "default_format" in updates and "default_mode" not in updates:
+                fmt = str(updates["default_format"]).lower().strip()
+                updates["default_mode"] = "video" if ("video" in fmt or "mp4" in fmt) else "mp3"
+            elif "default_mode" in updates and updates["default_mode"]:
+                dm = str(updates["default_mode"]).lower().strip()
+                updates["default_mode"] = "video" if ("video" in dm or "mp4" in dm) else "mp3"
 
             if "default_download_dir" in updates and updates["default_download_dir"]:
                 try:
@@ -939,6 +958,7 @@ def create_app(
 
             updated_data = settings_manager.update(updates)
             updated_data["status"] = "ok"
+            updated_data["default_format"] = updated_data.get("default_mode", "mp3")
             updated_data["settings"] = {k: v for k, v in updated_data.items() if k not in ("status", "settings")}
             return AppSettings(**updated_data)
         except HTTPException:
@@ -956,6 +976,7 @@ def create_app(
         """Reset all configuration settings to factory defaults."""
         data = settings_manager.reset_to_defaults()
         data["status"] = "ok"
+        data["default_format"] = data.get("default_mode", "mp3")
         data["settings"] = {k: v for k, v in data.items() if k not in ("status", "settings")}
         return AppSettings(**data)
 

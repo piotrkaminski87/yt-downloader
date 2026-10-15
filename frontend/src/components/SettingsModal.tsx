@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import {
   X,
   Settings,
-  Shield,
   Folder,
   Gauge,
   Globe,
@@ -72,7 +71,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setProxyUrl(data.proxy_url || '');
       setDefaultDownloadDir(data.default_download_dir || '');
       setFolderTemplate(data.folder_template || 'flat');
-      setDefaultMode(data.default_mode || 'mp3');
+      const rawMode = String(data.default_mode || (data as any).default_format || 'mp3').toLowerCase();
+      setDefaultMode(rawMode === 'video' || rawMode === 'mp4' ? 'video' : 'mp3');
       setDefaultAudioBitrate(data.default_audio_bitrate || '320');
       setDefaultVideoQuality(data.default_video_quality || '1080p');
       setRateLimitKbps(
@@ -125,6 +125,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         default_download_dir: defaultDownloadDir.trim() || undefined,
         folder_template: folderTemplate,
         default_mode: defaultMode,
+        default_format: defaultMode,
         default_audio_bitrate: defaultAudioBitrate,
         default_video_quality: defaultVideoQuality,
         rate_limit_kbps: isNaN(parsedRateLimit as number) ? null : parsedRateLimit,
@@ -210,10 +211,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <h2 className="text-sm font-semibold text-slate-900 dark:text-white tracking-tight">
                 {t('settings.title')}
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
-                <Shield className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>{t('settings.securitySubtitle')}</span>
-              </p>
             </div>
           </div>
           <button
@@ -257,9 +254,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 placeholder={t('settings.proxyPlaceholder')}
                 className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/20 font-mono backdrop-blur-md"
               />
-              <p className="text-[11px] text-slate-500">
-                {t('settings.proxyHelp')}
-              </p>
             </div>
 
             {/* Default Download Directory */}

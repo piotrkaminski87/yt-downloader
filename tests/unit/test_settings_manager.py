@@ -106,6 +106,7 @@ class TestSettingsApiEndpointsAndCORS:
         payload = {
             "default_audio_bitrate": "192",
             "embed_metadata": False,
+            "default_mode": "video",
         }
         res = client.patch(
             "/api/settings",
@@ -116,6 +117,24 @@ class TestSettingsApiEndpointsAndCORS:
         data = res.json()
         assert data["default_audio_bitrate"] == "192"
         assert data["embed_metadata"] is False
+        assert data["default_mode"] == "video"
+        assert data["default_format"] == "video"
+
+    def test_patch_settings_accepts_mp4_alias(self, client: TestClient, auth_token: str) -> None:
+        """PATCH /api/settings accepts mp4 as default_format and saves mode as video."""
+        payload = {
+            "default_format": "mp4",
+        }
+        res = client.patch(
+            "/api/settings",
+            json=payload,
+            headers={"X-App-Token": auth_token},
+        )
+        assert res.status_code == 200
+        data = res.json()
+        assert data["default_mode"] == "video"
+        assert data["default_format"] == "video"
+
 
     def test_patch_settings_invalid_proxy_rejected(self, client: TestClient, auth_token: str) -> None:
         """PATCH /api/settings rejects non-http/socks proxy URLs with 422 Unprocessable Entity."""

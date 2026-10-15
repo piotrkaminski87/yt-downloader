@@ -284,10 +284,10 @@ export const api = {
   /**
    * Native Open Folder bridge (PyWebView bridge + Local REST fallback).
    */
-  async openFolder(folderPath: string): Promise<boolean> {
-    if (typeof window !== 'undefined' && window.pywebview?.api?.open_folder) {
+  async openFolder(folderOrFilePath: string, isFile: boolean = false): Promise<boolean> {
+    if (!isFile && typeof window !== 'undefined' && window.pywebview?.api?.open_folder) {
       try {
-        const opened = await window.pywebview.api.open_folder(folderPath);
+        const opened = await window.pywebview.api.open_folder(folderOrFilePath);
         if (opened) return true;
       } catch (err) {
         console.debug('PyWebView open_folder note, falling back to REST:', err);
@@ -295,11 +295,12 @@ export const api = {
     }
 
     try {
+      const body = isFile ? { file_path: folderOrFilePath } : { path: folderOrFilePath };
       const res = await request<{ opened: boolean; path: string }>(
-        '/api/system/open-folder',
+        '/api/open-folder',
         {
           method: 'POST',
-          body: JSON.stringify({ path: folderPath }),
+          body: JSON.stringify(body),
         }
       );
       return Boolean(res?.opened);

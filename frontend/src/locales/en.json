@@ -2,7 +2,7 @@
   "common": {
     "appName": "YouTube Downloader",
     "version": "v1.0.0",
-    "securityBadge": "OWASP ASVS L2 Hardened Desktop Engine",
+    "securityBadge": "Stable Release",
     "engineOnline": "Engine Online",
     "connecting": "Connecting...",
     "save": "Save",
@@ -21,8 +21,8 @@
   },
   "header": {
     "title": "YouTube Downloader",
-    "subtitle": "OWASP ASVS L2 Hardened Desktop Engine",
-    "settingsTooltip": "Application Settings & Security",
+    "subtitle": "Fast video & audio downloader",
+    "settingsTooltip": "Application Settings",
     "themeToggleLight": "Switch to Light Mode",
     "themeToggleDark": "Switch to Dark Mode",
     "languageSelect": "Select Language",
@@ -39,10 +39,10 @@
     "description": "Download YouTube videos in high quality or extract high-fidelity MP3 audio with volume normalization, sponsor segment skipping, and automatic ID3 metadata tagging.",
     "pasteAction": "Paste Links",
     "preferencesAction": "Preferences",
-    "badgeEncrypted": "AES-256-GCM Storage",
+    "badgeEncrypted": "Local Storage",
     "badgeFfmpeg": "Local FFmpeg Processing",
-    "badgeLoopback": "Strict Loopback API",
-    "badgeSupplyChain": "SHA-256 Verified Binaries"
+    "badgeLoopback": "Fast Engine",
+    "badgeSupplyChain": "Auto-Update"
   },
   "bulkInput": {
     "cardTitle": "Bulk YouTube Link Importer",
@@ -124,7 +124,7 @@
     "statusCompleted": "Completed",
     "statusFailed": "Failed",
     "statusCancelled": "Cancelled",
-    "openFolder": "Open Destination Folder",
+    "openFolder": "Show in folder",
     "retry": "Retry download",
     "cancel": "Cancel download",
     "remove": "Remove from view",
@@ -133,11 +133,11 @@
   },
   "settings": {
     "title": "Application Settings",
-    "securitySubtitle": "Hardware & Encryption (Windows DPAPI + AES-256-GCM)",
+    "securitySubtitle": "Configuration",
     "outputDir": "Default Output Directory",
-    "proxyUrl": "HTTP/SOCKS5 Proxy (Encrypted at Rest)",
+    "proxyUrl": "Proxy Server (Optional)",
     "proxyPlaceholder": "e.g., socks5://127.0.0.1:9050 or http://user:pass@proxy.example.com:8080",
-    "proxyHelp": "Sensitive credentials in proxy URLs are securely encrypted using Windows DPAPI and AES-256-GCM.",
+    "proxyHelp": "Optional proxy server address for network requests.",
     "defaultFormat": "Default Download Format",
     "defaultBitrate": "Default MP3 Quality",
     "defaultQuality": "Default Video Resolution",

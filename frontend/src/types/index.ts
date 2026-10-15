@@ -128,6 +128,7 @@ export interface AppSettings {
   default_download_dir?: string | null;
   folder_template: FolderOrganizationTemplate;
   default_mode: DownloadMode;
+  default_format?: string | null;
   default_audio_bitrate: AudioBitrate;
   default_video_quality: VideoQuality;
   embed_metadata: boolean;
@@ -142,6 +143,7 @@ export interface UpdateAppSettingsRequest {
   default_download_dir?: string | null;
   folder_template?: FolderOrganizationTemplate;
   default_mode?: DownloadMode;
+  default_format?: string | null;
   default_audio_bitrate?: AudioBitrate;
   default_video_quality?: VideoQuality;
   embed_metadata?: boolean;

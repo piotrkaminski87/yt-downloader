@@ -92,6 +92,53 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
     fetchDiskSpace(outputFolder);
   }, [outputFolder, fetchDiskSpace]);
 
+  // Load user settings on application launch
+  useEffect(() => {
+    let isMounted = true;
+    const loadDefaultSettings = async () => {
+      try {
+        const s = await api.getSettings();
+        if (!isMounted) return;
+        const fmt = String(s.default_mode || s.default_format || '').toLowerCase();
+        if (fmt === 'video' || fmt === 'mp4') {
+          setMode('video');
+        } else if (fmt === 'mp3' || fmt === 'audio') {
+          setMode('mp3');
+        }
+        if (s.default_download_dir) {
+          setOutputFolder(s.default_download_dir);
+        }
+        if (s.default_video_quality) {
+          setVideoQuality(s.default_video_quality);
+        }
+        if (s.default_audio_bitrate) {
+          setAudioBitrate(s.default_audio_bitrate);
+        }
+        if (s.folder_template) {
+          setFolderTemplate(s.folder_template);
+        }
+        if (s.embed_metadata !== undefined) {
+          setEmbedMetadata(s.embed_metadata);
+        }
+        if (s.normalize_audio !== undefined) {
+          setNormalizeAudio(s.normalize_audio);
+        }
+        if (s.remove_sponsors !== undefined) {
+          setRemoveSponsors(s.remove_sponsors);
+        }
+        if (s.split_chapters !== undefined) {
+          setSplitChapters(s.split_chapters);
+        }
+      } catch (err) {
+        console.debug('Failed loading initial settings in BulkUrlInput:', err);
+      }
+    };
+    loadDefaultSettings();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   /**
    * Execute URL extraction, sanitization, and duplicate detection via backend API.
    */

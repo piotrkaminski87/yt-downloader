@@ -140,7 +140,7 @@ class TestOpenFolderEndpoint:
         with patch("os.startfile", create=True) as mock_startfile, \
              patch("subprocess.run") as mock_subproc:
             res = client.post(
-                "/api/system/open-folder",
+                "/api/open-folder",
                 json={"path": str(tmp_path)},
                 headers={"X-App-Token": auth_token},
             )
@@ -148,3 +148,21 @@ class TestOpenFolderEndpoint:
             data = res.json()
             assert data["opened"] is True
             assert data["path"] == str(tmp_path.resolve())
+
+    def test_open_file_in_folder_success(self, client: TestClient, auth_token: str, tmp_path: Path) -> None:
+        """Valid file triggers explorer selection."""
+        test_file = tmp_path / "song.mp3"
+        test_file.write_text("dummy")
+        with patch("subprocess.Popen") as mock_popen, \
+             patch("subprocess.run") as mock_subproc, \
+             patch("os.startfile", create=True):
+            res = client.post(
+                "/api/open-folder",
+                json={"file_path": str(test_file)},
+                headers={"X-App-Token": auth_token},
+            )
+            assert res.status_code == 200
+            data = res.json()
+            assert data["opened"] is True
+            assert data["path"] == str(test_file.resolve())
+

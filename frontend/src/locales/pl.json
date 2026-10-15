@@ -2,7 +2,7 @@
   "common": {
     "appName": "YouTube Downloader",
     "version": "v1.0.0",
-    "securityBadge": "Wzmocniony silnik desktopowy (OWASP ASVS L2)",
+    "securityBadge": "Wydanie stabilne",
     "engineOnline": "Silnik aktywny",
     "connecting": "Łączenie...",
     "save": "Zapisz",
@@ -21,8 +21,8 @@
   },
   "header": {
     "title": "YouTube Downloader",
-    "subtitle": "Wzmocniony silnik desktopowy (OWASP ASVS L2)",
-    "settingsTooltip": "Ustawienia aplikacji i bezpieczeństwo",
+    "subtitle": "Szybkie pobieranie wideo i dźwięku",
+    "settingsTooltip": "Ustawienia aplikacji",
     "themeToggleLight": "Przełącz na tryb jasny",
     "themeToggleDark": "Przełącz na tryb ciemny",
     "languageSelect": "Wybierz język",
@@ -39,10 +39,10 @@
     "description": "Pobieraj filmy z YouTube w najwyższej jakości lub wyodrębniaj dźwięk MP3 z normalizacją głośności, pomijaniem sponsorów i automatycznym dołączaniem okładek i tagów ID3.",
     "pasteAction": "Wklej linki",
     "preferencesAction": "Ustawienia",
-    "badgeEncrypted": "Szyfrowanie AES-256-GCM",
+    "badgeEncrypted": "Lokalny zapis",
     "badgeFfmpeg": "Lokalne przetwarzanie FFmpeg",
-    "badgeLoopback": "Bezpieczne API pętli zwrotnej",
-    "badgeSupplyChain": "Zweryfikowane skróty SHA-256"
+    "badgeLoopback": "Szybki silnik",
+    "badgeSupplyChain": "Automatyczne aktualizacje"
   },
   "bulkInput": {
     "cardTitle": "Wsadowy import linków YouTube",
@@ -124,7 +124,7 @@
     "statusCompleted": "Ukończono",
     "statusFailed": "Błąd",
     "statusCancelled": "Anulowano",
-    "openFolder": "Otwórz folder docelowy",
+    "openFolder": "Pokaż w folderze",
     "retry": "Spróbuj ponownie",
     "cancel": "Anuluj pobieranie",
     "remove": "Usuń z listy",
@@ -133,11 +133,11 @@
   },
   "settings": {
     "title": "Ustawienia aplikacji",
-    "securitySubtitle": "Konfiguracja i szyfrowanie (Windows DPAPI + AES-256-GCM)",
+    "securitySubtitle": "Konfiguracja",
     "outputDir": "Domyślny folder pobierania",
-    "proxyUrl": "Serwer proxy HTTP/SOCKS5 (zaszyfrowany w spoczynku)",
+    "proxyUrl": "Serwer proxy (opcjonalnie)",
     "proxyPlaceholder": "np. socks5://127.0.0.1:9050 lub http://user:pass@proxy.example.com:8080",
-    "proxyHelp": "Dane uwierzytelniające w adresie proxy są bezpiecznie szyfrowane kluczem Windows DPAPI oraz AES-256-GCM.",
+    "proxyHelp": "Opcjonalny adres serwera proxy dla połączeń sieciowych.",
     "defaultFormat": "Domyślny format pobierania",
     "defaultBitrate": "Domyślna jakość MP3",
     "defaultQuality": "Domyślna rozdzielczość wideo",

@@ -416,6 +416,10 @@ class AppSettings(BaseModel):
         default=DownloadMode.MP3,
         description="Default download mode ('mp3' or 'video')",
     )
+    default_format: Optional[str] = Field(
+        default=None,
+        description="Alias for default format ('mp3' or 'video'/'mp4')",
+    )
     default_audio_bitrate: AudioBitrate = Field(
         default=AudioBitrate.B320,
         description="Default MP3 bitrate or VBR preset",
@@ -454,6 +458,19 @@ class AppSettings(BaseModel):
         description="Nested application settings object",
     )
 
+    @field_validator("default_mode", mode="before")
+    @classmethod
+    def normalize_mode(cls, v: Any) -> Any:
+        if v is None:
+            return DownloadMode.MP3
+        raw = getattr(v, "value", v)
+        v_clean = str(raw).lower().strip()
+        if "video" in v_clean or "mp4" in v_clean:
+            return DownloadMode.VIDEO
+        if "mp3" in v_clean or "audio" in v_clean:
+            return DownloadMode.MP3
+        return v
+
     @field_validator("proxy_url")
     @classmethod
     def validate_proxy(cls, v: Optional[str]) -> Optional[str]:
@@ -474,6 +491,7 @@ class UpdateAppSettingsRequest(BaseModel):
     default_download_dir: Optional[str] = None
     folder_template: Optional[FolderOrganizationTemplate] = None
     default_mode: Optional[DownloadMode] = None
+    default_format: Optional[str] = None
     default_audio_bitrate: Optional[AudioBitrate] = None
     default_video_quality: Optional[VideoQuality] = None
     embed_metadata: Optional[bool] = None
@@ -481,6 +499,19 @@ class UpdateAppSettingsRequest(BaseModel):
     remove_sponsors: Optional[bool] = None
     split_chapters: Optional[bool] = None
     rate_limit_kbps: Optional[int] = None
+
+    @field_validator("default_mode", mode="before")
+    @classmethod
+    def normalize_mode(cls, v: Any) -> Any:
+        if v is None:
+            return None
+        raw = getattr(v, "value", v)
+        v_clean = str(raw).lower().strip()
+        if "video" in v_clean or "mp4" in v_clean:
+            return DownloadMode.VIDEO
+        if "mp3" in v_clean or "audio" in v_clean:
+            return DownloadMode.MP3
+        return v
 
     @field_validator("proxy_url")
     @classmethod
