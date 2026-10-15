@@ -312,21 +312,15 @@ def set_active_webview_window(window: Any) -> None:
 
 def prompt_folder_dialog(initial_dir: Optional[str] = None) -> Optional[str]:
     """Open native OS directory chooser dialog and return resolved path (OWASP ASVS V12)."""
-    # 0. Check active PyWebView window if running inside PyWebView desktop app
-    if _active_webview_window is not None:
-        try:
-            import webview
-            init_d = str(Path(initial_dir).resolve()) if initial_dir and Path(initial_dir).is_dir() else ""
-            res = _active_webview_window.create_file_dialog(webview.FOLDER_DIALOG, directory=init_d)
-            if res and len(res) > 0:
-                p = Path(res[0]).resolve()
-                if p.is_dir():
-                    logger.info("Selected folder via active PyWebView dialog: %s", p)
-                    return str(p)
-        except Exception as exc:
-            logger.debug("PyWebView create_file_dialog note: %s", exc)
+    init_dir_str = None
+    if initial_dir and Path(initial_dir).is_dir():
+        init_dir_str = str(Path(initial_dir).resolve())
+    else:
+        init_dir_str = str(Path.home() / "Downloads")
+        if not Path(init_dir_str).is_dir():
+            init_dir_str = str(Path.home())
 
-    # 1. Fallback (e.g. dev mode in regular browser): invoke headless top-level tkinter dialog
+    # 1. Primary: Top-most Tkinter Native Folder Dialog
     try:
         import tkinter as tk
         from tkinter import filedialog
@@ -334,14 +328,13 @@ def prompt_folder_dialog(initial_dir: Optional[str] = None) -> Optional[str]:
         root = tk.Tk()
         root.withdraw()
         root.attributes("-topmost", True)
-
-        init_dir_str = None
-        if initial_dir and Path(initial_dir).is_dir():
-            init_dir_str = str(Path(initial_dir).resolve())
+        root.lift()
+        root.focus_force()
 
         folder_selected = filedialog.askdirectory(
+            parent=root,
             initialdir=init_dir_str,
-            title="Select Destination Directory",
+            title="Wybierz folder docelowy",
         )
         root.destroy()
         if folder_selected and Path(folder_selected).is_dir():
@@ -349,24 +342,32 @@ def prompt_folder_dialog(initial_dir: Optional[str] = None) -> Optional[str]:
             logger.info("Selected folder via native tkinter dialog: %s", resolved)
             return resolved
     except Exception as exc:
-        logger.debug("Native tkinter dialog note: %s", exc)
+        logger.warning("Native tkinter dialog note: %s", exc)
 
     # 2. Secondary fallback on Windows: PowerShell FolderBrowserDialog
     if sys.platform == "win32":
         try:
             import subprocess  # nosec B404
+            escaped_dir = init_dir_str.replace("'", "''") if init_dir_str else ""
             ps_script = (
                 "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
                 "Add-Type -AssemblyName System.Windows.Forms; "
                 "$dlg = New-Object System.Windows.Forms.FolderBrowserDialog; "
                 "$dlg.AutoUpgradeEnabled = $true; "
                 "$dlg.ShowNewFolderButton = $true; "
-                "$dlg.Description = 'Select Destination Directory'; "
+                "$dlg.Description = 'Wybierz folder docelowy'; "
             )
-            if initial_dir and Path(initial_dir).is_dir():
-                escaped = str(Path(initial_dir).resolve()).replace("'", "''")
-                ps_script += f"$dlg.SelectedPath = '{escaped}'; "
-            ps_script += "if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.SelectedPath }"
+            if escaped_dir:
+                ps_script += f"$dlg.SelectedPath = '{escaped_dir}'; "
+            ps_script += (
+                "$form = New-Object System.Windows.Forms.Form; "
+                "$form.TopMost = $true; "
+                "$form.WindowState = [System.Windows.Forms.FormWindowState]::Minimized; "
+                "$form.Show(); "
+                "$form.Activate(); "
+                "if ($dlg.ShowDialog($form) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dlg.SelectedPath }; "
+                "$form.Close();"
+            )
 
             res = subprocess.run(
                 ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", ps_script],  # nosec B603 B607
@@ -381,7 +382,7 @@ def prompt_folder_dialog(initial_dir: Optional[str] = None) -> Optional[str]:
                 logger.info("Selected folder via PowerShell dialog: %s", resolved)
                 return resolved
         except Exception as exc:
-            logger.debug("PowerShell FolderBrowserDialog note: %s", exc)
+            logger.warning("PowerShell FolderBrowserDialog note: %s", exc)
 
     return None
 

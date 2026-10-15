@@ -242,19 +242,9 @@ export const api = {
   },
 
   /**
-   * Native Folder Dialog bridge (PyWebView bridge + Local REST fallback).
+   * Native Folder Dialog bridge (Local REST call + PyWebView bridge fallback).
    */
   async selectFolder(initialPath?: string): Promise<string | null> {
-    if (typeof window !== 'undefined' && window.pywebview?.api?.select_folder) {
-      try {
-        const result = await window.pywebview.api.select_folder();
-        if (result) return result;
-      } catch (err) {
-        console.debug('PyWebView select_folder note, falling back to REST:', err);
-      }
-    }
-
-    // Local REST fallback (works seamlessly in browser & PyWebView)
     try {
       const endpoint = initialPath
         ? `/api/select-folder?initial_dir=${encodeURIComponent(initialPath)}`
@@ -267,11 +257,18 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ initial_dir: initialPath || null }),
       });
-      if (res) {
+      if (res && (res.selected_folder || res.selected_path)) {
         return res.selected_folder || res.selected_path || null;
       }
     } catch (err) {
-      console.warn('REST /api/select-folder failed:', err);
+      console.warn('REST /api/select-folder failed, trying pywebview bridge:', err);
+      if (typeof window !== 'undefined' && window.pywebview?.api?.select_folder) {
+        try {
+          return await window.pywebview.api.select_folder();
+        } catch (bridgeErr) {
+          console.warn('PyWebView bridge select_folder failed:', bridgeErr);
+        }
+      }
     }
 
     return null;

@@ -73,15 +73,6 @@ class DesktopApi:
 
     def select_folder(self) -> str | None:
         """Prompt user with native directory picker dialog and return selected path."""
-        if self._window and webview is not None:
-            try:
-                result = self._window.create_file_dialog(webview.FOLDER_DIALOG)
-                if result and len(result) > 0:
-                    selected = str(Path(result[0]).resolve())
-                    logger.info("Selected output folder via pywebview: %s", selected)
-                    return selected
-            except Exception as exc:
-                logger.debug("PyWebView create_file_dialog fallback: %s", exc)
         from backend.app.server import prompt_folder_dialog
         return prompt_folder_dialog()
 
