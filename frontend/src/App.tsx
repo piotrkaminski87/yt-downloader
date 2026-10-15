@@ -187,11 +187,6 @@ export const App: React.FC = () => {
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
       />
-
-      {/* Application Footer */}
-      <footer className="border-t border-slate-200 dark:border-white/[0.06] py-6 px-6 text-center text-xs text-slate-500 font-mono">
-        <p>{t('footer.techStack')}</p>
-      </footer>
     </div>
   );
 };

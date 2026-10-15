@@ -605,10 +605,6 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
                 : t('bulkInput.freeGb', { gb: (diskSpace.free_mb / 1024).toFixed(1) })}
             </span>
           </div>
-
-          <span className="text-slate-400 dark:text-slate-500 font-mono hidden sm:inline">
-            {t('bulkInput.engineFootnote')}
-          </span>
         </div>
       )}
     </div>
