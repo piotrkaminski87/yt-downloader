@@ -13,7 +13,8 @@ pydantic==2.10.6
 pydantic-settings==2.8.1
 
 # YouTube Media Extraction Engine
-yt-dlp==2025.2.19
+yt-dlp[default]>=2025.11.12
+imageio-ffmpeg>=0.5.1
 
 # Desktop Native Window Host
 pywebview==5.4

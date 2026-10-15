@@ -62,6 +62,7 @@ from backend.app.security import (
     PathTraversalError,
     SecurityError,
     StorageAccessError,
+    ensure_ffmpeg_available,
     generate_session_token,
     validate_download_directory,
     verify_app_token,
@@ -624,6 +625,9 @@ def create_app(
             "quiet": True,
             "no_warnings": True,
         }
+        ffmpeg_loc = ensure_ffmpeg_available()
+        if ffmpeg_loc:
+            ydl_opts["ffmpeg_location"] = ffmpeg_loc
 
         with yt_dlp.YoutubeDL(cast(Any, ydl_opts)) as ydl:  # type: ignore[arg-type]
             for u in urls_to_preview:

@@ -367,17 +367,18 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
       </div>
 
       {/* Primary Format & Quality Controls */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-1">
+      {/* Primary Format & Quality Controls */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3 pt-1">
         {/* Output Format Switcher */}
-        <div>
+        <div className="w-full sm:w-48 shrink-0">
           <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
             {t('bulkInput.outputFormat')}
           </label>
-          <div className="grid grid-cols-2 gap-1 bg-slate-100 dark:bg-[#030712]/70 p-1 rounded-2xl border border-slate-200 dark:border-white/[0.08] backdrop-blur-md shadow-inner">
+          <div className="h-10 grid grid-cols-2 gap-1 bg-slate-100 dark:bg-[#030712]/70 p-1 rounded-xl border border-slate-200 dark:border-white/[0.08] backdrop-blur-md shadow-inner">
             <button
               type="button"
               onClick={() => setMode('mp3')}
-              className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-medium transition-all duration-200 ${
+              className={`h-full flex items-center justify-center gap-1.5 px-3 rounded-lg text-xs font-medium transition-all duration-200 ${
                 mode === 'mp3'
                   ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -389,7 +390,7 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
             <button
               type="button"
               onClick={() => setMode('video')}
-              className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-medium transition-all duration-200 ${
+              className={`h-full flex items-center justify-center gap-1.5 px-3 rounded-lg text-xs font-medium transition-all duration-200 ${
                 mode === 'video'
                   ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -402,7 +403,7 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
         </div>
 
         {/* Quality / Bitrate Selector */}
-        <div>
+        <div className="w-full sm:w-56 lg:w-64 shrink-0">
           <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
             {mode === 'mp3' ? t('bulkInput.qualityMp3') : t('bulkInput.qualityVideo')}
           </label>
@@ -410,7 +411,7 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
             <select
               value={audioBitrate}
               onChange={(e) => setAudioBitrate(e.target.value as AudioBitrate)}
-              className="w-full bg-white dark:bg-[#030712]/80 border border-slate-200 dark:border-white/[0.08] text-slate-800 dark:text-slate-200 text-xs rounded-2xl p-2.5 focus:outline-none focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/20 backdrop-blur-md"
+              className="h-10 w-full bg-white dark:bg-[#030712]/80 border border-slate-200 dark:border-white/[0.08] text-slate-800 dark:text-slate-200 text-xs rounded-xl px-3 focus:outline-none focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/20 backdrop-blur-md cursor-pointer"
             >
               <option value="320">{t('bulkInput.bitrate320')}</option>
               <option value="192">{t('bulkInput.bitrate192')}</option>
@@ -422,7 +423,7 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
             <select
               value={videoQuality}
               onChange={(e) => setVideoQuality(e.target.value as VideoQuality)}
-              className="w-full bg-white dark:bg-[#030712]/80 border border-slate-200 dark:border-white/[0.08] text-slate-800 dark:text-slate-200 text-xs rounded-2xl p-2.5 focus:outline-none focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/20 backdrop-blur-md"
+              className="h-10 w-full bg-white dark:bg-[#030712]/80 border border-slate-200 dark:border-white/[0.08] text-slate-800 dark:text-slate-200 text-xs rounded-xl px-3 focus:outline-none focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/20 backdrop-blur-md cursor-pointer"
             >
               <option value="best">{t('bulkInput.resBest')}</option>
               <option value="1080p">{t('bulkInput.res1080p')}</option>
@@ -432,7 +433,7 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
         </div>
 
         {/* Download Location */}
-        <div>
+        <div className="w-full flex-1 min-w-[200px]">
           <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
             {t('bulkInput.destinationFolder')}
           </label>
@@ -442,14 +443,14 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
               value={outputFolder}
               onChange={(e) => setOutputFolder(e.target.value)}
               placeholder={t('bulkInput.defaultFolder')}
-              className="w-full bg-white dark:bg-[#030712]/80 border border-slate-200 dark:border-white/[0.08] text-slate-800 dark:text-slate-200 text-xs rounded-2xl px-3 py-2.5 truncate focus:outline-none focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/20 backdrop-blur-md font-mono"
+              className="h-10 w-full bg-white dark:bg-[#030712]/80 border border-slate-200 dark:border-white/[0.08] text-slate-800 dark:text-slate-200 text-xs rounded-xl px-3 truncate focus:outline-none focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/20 backdrop-blur-md font-mono"
             />
             <button
               type="button"
               onClick={handleSelectFolder}
               disabled={isSelectingFolder}
               title={t('bulkInput.folderDialogTooltip')}
-              className="px-3.5 glass-pill hover:bg-slate-200 dark:hover:bg-white/[0.08] text-slate-700 dark:text-slate-200 rounded-2xl transition-all duration-200 flex items-center justify-center shrink-0 active:scale-95 disabled:opacity-50"
+              className="h-10 w-10 glass-pill hover:bg-slate-200 dark:hover:bg-white/[0.08] text-slate-700 dark:text-slate-200 rounded-xl transition-all duration-200 flex items-center justify-center shrink-0 active:scale-95 disabled:opacity-50"
             >
               {isSelectingFolder ? (
                 <Loader2 className="w-4 h-4 text-blue-600 dark:text-blue-400 animate-spin" />
@@ -461,12 +462,12 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
         </div>
 
         {/* Action Button */}
-        <div className="flex flex-col justify-end">
+        <div className="w-full sm:w-auto shrink-0">
           <button
             type="button"
             onClick={handleDownload}
             disabled={!hasValidUrls || isSubmitting}
-            className="glass-button-glow w-full py-2.5 px-5 text-white text-xs font-semibold rounded-2xl transition-all duration-300 flex items-center justify-center gap-2 tracking-wide disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none active:scale-[0.98]"
+            className="h-10 glass-button-glow w-full sm:w-auto px-5 text-white text-xs font-semibold rounded-xl transition-all duration-300 flex items-center justify-center gap-2 tracking-wide disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none active:scale-[0.98] whitespace-nowrap"
           >
             <Download className="w-4 h-4" />
             <span>{isSubmitting ? t('bulkInput.starting') : t('bulkInput.downloadAll')}</span>

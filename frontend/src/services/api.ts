@@ -27,28 +27,43 @@ declare global {
   }
 }
 
+// Self-executing token extraction & immediate URL scrubbing (OWASP ASVS V13 - Token Leakage)
+if (typeof window !== 'undefined') {
+  const params = new URLSearchParams(window.location.search);
+  const urlToken = params.get('token');
+  const portStr = params.get('port');
+  if (urlToken) {
+    sessionStorage.setItem('yt_app_token', urlToken);
+    localStorage.setItem('yt_app_token', urlToken);
+    window.__APP_TOKEN__ = urlToken;
+  }
+  if (portStr) {
+    const port = parseInt(portStr, 10);
+    if (!isNaN(port) && port > 0) {
+      sessionStorage.setItem('yt_app_port', port.toString());
+      window.__APP_PORT__ = port;
+    }
+  }
+  if (urlToken || portStr) {
+    window.history.replaceState({}, document.title, window.location.pathname);
+  }
+}
+
 /**
  * Resolve the per-session token from PyWebView injection, URL parameters, or local storage.
  */
 export function getAuthToken(): string {
-  // 1. PyWebView direct global injection
-  if (typeof window !== 'undefined' && window.__APP_TOKEN__) {
-    return window.__APP_TOKEN__;
-  }
-
-  // 2. URL search parameters (e.g. ?token=...)
   if (typeof window !== 'undefined') {
-    const params = new URLSearchParams(window.location.search);
-    const urlToken = params.get('token');
-    if (urlToken) {
-      localStorage.setItem('yt_app_token', urlToken);
-      return urlToken;
+    if (window.__APP_TOKEN__) {
+      return window.__APP_TOKEN__;
     }
-
-    // 3. Dev-mode cached token fallback
-    const cachedToken = localStorage.getItem('yt_app_token');
-    if (cachedToken) {
-      return cachedToken;
+    const token =
+      sessionStorage.getItem('yt_app_token') ||
+      localStorage.getItem('yt_app_token') ||
+      '';
+    if (token) {
+      window.__APP_TOKEN__ = token;
+      return token;
     }
   }
 
@@ -63,12 +78,14 @@ export function getBackendPort(): number {
     if (window.__APP_PORT__) {
       return window.__APP_PORT__;
     }
-    const params = new URLSearchParams(window.location.search);
-    const portStr = params.get('port');
-    if (portStr) {
-      const port = parseInt(portStr, 10);
-      if (!isNaN(port) && port > 0) {
-        return port;
+    const portVal =
+      sessionStorage.getItem('yt_app_port') ||
+      localStorage.getItem('yt_app_port');
+    if (portVal) {
+      const parsed = parseInt(portVal, 10);
+      if (!isNaN(parsed) && parsed > 0) {
+        window.__APP_PORT__ = parsed;
+        return parsed;
       }
     }
   }

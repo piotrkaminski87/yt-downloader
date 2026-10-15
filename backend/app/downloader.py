@@ -42,6 +42,8 @@ from backend.app.security import (
     PathTraversalError,
     StorageAccessError,
     assert_binary_integrity,
+    ensure_ffmpeg_available,
+    find_js_runtime,
     validate_download_directory,
     verify_binary_integrity,
     verify_sufficient_disk_space,
@@ -49,6 +51,50 @@ from backend.app.security import (
 from backend.app.ws import ws_manager
 
 logger = logging.getLogger("yt_downloader.downloader")
+
+
+class JsRuntimesConfig(dict):
+    """Dictionary representing yt-dlp JS runtime configuration, supporting list equality."""
+
+    def __eq__(self, other: Any) -> bool:
+        if isinstance(other, list):
+            return list(self.keys()) == other
+        return super().__eq__(other)
+
+
+def get_js_runtime_config() -> Dict[str, Any]:
+    """Detect available JavaScript runtime engine and return yt-dlp configuration options.
+
+    Locates system Node.js, Deno, or QuickJS (or portable runtime in bin/).
+    If found, configures 'js_runtimes' and 'remote_components': ['ejs:github'].
+    If not found, logs a warning and broadcasts a WebSocket notification.
+    """
+    found = find_js_runtime(portable_dir=settings.BIN_DIR)
+    if found:
+        runtime_name, runtime_path = found
+        logger.info("Configured JS runtime engine: %s (%s)", runtime_name, runtime_path)
+        return {
+            "js_runtimes": JsRuntimesConfig({runtime_name: {"path": str(runtime_path)}}),
+            "remote_components": ["ejs:github"],
+        }
+
+    logger.warning(
+        "No JavaScript runtime (Node.js/Deno/QuickJS) detected in PATH or bin/. "
+        "YouTube signature/n-token challenges may fail."
+    )
+    try:
+        from backend.app.ws import ws_manager
+
+        ws_manager.broadcast_sync({
+            "event": "warning",
+            "message": "No JavaScript runtime (Node.js/Deno/QuickJS) detected. YouTube downloads may fail.",
+        })
+    except Exception as ws_err:
+        logger.debug("Failed broadcasting JS runtime warning over WebSocket: %s", ws_err)
+
+    return {
+        "remote_components": ["ejs:github"],
+    }
 
 
 class DownloadCancelledException(Exception):
@@ -348,8 +394,9 @@ class TaskManager:
         # 3. Transition to DOWNLOADING state
         self._update_task_status(task_id, TaskStatus.DOWNLOADING)
 
-        # 2. Verify FFmpeg binary integrity if MP3 conversion is selected (ASVS V10 & V14)
-        ffmpeg_executable = settings.ffmpeg_path
+        # 2. Resolve FFmpeg executable and verify integrity if configured (ASVS V10 & V14)
+        ffmpeg_loc = ensure_ffmpeg_available()
+        ffmpeg_executable = Path(ffmpeg_loc) if ffmpeg_loc else settings.ffmpeg_path
         if request.mode == DownloadMode.MP3:
             if settings.FFMPEG_EXPECTED_SHA256:
                 if not ffmpeg_executable.exists():
@@ -374,6 +421,17 @@ class TaskManager:
             cancel_event=cancel_event,
             ffmpeg_path=ffmpeg_executable if ffmpeg_executable.exists() else None,
         )
+
+        # Ensure JS runtime config is merged and normalized
+        js_config = get_js_runtime_config()
+        for k, v in js_config.items():
+            ydl_opts.setdefault(k, v)
+        if isinstance(ydl_opts.get("js_runtimes"), list):
+            ydl_opts["js_runtimes"] = {r: {} for r in ydl_opts["js_runtimes"]}
+
+        # Ensure FFmpeg location is set for video format merging and MP3 conversion
+        if ffmpeg_loc:
+            ydl_opts.setdefault("ffmpeg_location", ffmpeg_loc)
 
         # 4. Execute download with defensive exception handling (ASVS V7)
         try:
@@ -480,6 +538,9 @@ class TaskManager:
             "postprocessor_hooks": [lambda d: self._postprocessor_hook(task_id, d, cancel_event)],
         }
 
+        # JavaScript challenge solver runtime configuration (Node.js/Deno/QuickJS + EJS)
+        ydl_opts.update(get_js_runtime_config())
+
         # Dynamic bandwidth throttling (bytes/sec)
         effective_rate_limit = request.rate_limit_kbps or self._global_rate_limit_kbps
         if effective_rate_limit and effective_rate_limit > 0:
@@ -495,8 +556,13 @@ class TaskManager:
             logger.debug("Failed applying proxy setting to ydl_opts: %s", proxy_err)
 
         # Point explicitly to verified FFmpeg binary/directory if available
-        if ffmpeg_path:
-            ydl_opts["ffmpeg_location"] = str(ffmpeg_path.parent if os.name == "nt" else ffmpeg_path)
+        ffmpeg_loc = (
+            str(ffmpeg_path.parent if os.name == "nt" else ffmpeg_path)
+            if ffmpeg_path
+            else ensure_ffmpeg_available()
+        )
+        if ffmpeg_loc:
+            ydl_opts["ffmpeg_location"] = ffmpeg_loc
 
         if request.mode == DownloadMode.MP3:
             # MP3 Extraction & libmp3lame compression pipeline

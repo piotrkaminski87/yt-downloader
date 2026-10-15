@@ -369,6 +369,106 @@ def assert_binary_integrity(
         )
 
 
+def find_js_runtime(
+    portable_dir: Optional[Path | str] = None,
+) -> Optional[tuple[str, Path]]:
+    """Locate a valid JavaScript runtime (Node.js, Deno, or QuickJS).
+
+    Searches system PATH and optional portable binary directory (OWASP ASVS V10 & V14).
+
+    Args:
+        portable_dir: Optional directory containing portable binaries (e.g. project bin/).
+
+    Returns:
+        Tuple of (runtime_name, resolved_path) or None if not found.
+    """
+    candidates = [
+        ("node", ["node", "nodejs"]),
+        ("deno", ["deno"]),
+        ("quickjs", ["quickjs", "qjs"]),
+    ]
+
+    # 1. Search in system PATH
+    for rt_name, binary_names in candidates:
+        for b_name in binary_names:
+            found = shutil.which(b_name)
+            if found:
+                p = Path(found).resolve()
+                if p.is_file():
+                    return rt_name, p
+
+    # 2. Check portable bin directory
+    search_dirs: list[Path] = []
+    if portable_dir:
+        search_dirs.append(Path(portable_dir).resolve())
+
+    default_bin = Path(__file__).resolve().parent.parent.parent / "bin"
+    if default_bin not in search_dirs:
+        search_dirs.append(default_bin)
+
+    extensions = [".exe", ".cmd", ""] if os.name == "nt" else [""]
+    for s_dir in search_dirs:
+        if not s_dir.exists() or not s_dir.is_dir():
+            continue
+        for rt_name, binary_names in candidates:
+            for b_name in binary_names:
+                for ext in extensions:
+                    candidate = (s_dir / f"{b_name}{ext}").resolve()
+                    if candidate.is_file():
+                        return rt_name, candidate
+
+    return None
+
+
+def ensure_ffmpeg_available(
+    portable_dir: Optional[Path | str] = None,
+) -> Optional[str]:
+    """Locate or automatically provide a working FFmpeg binary (OWASP ASVS V10 & V14).
+
+    Step A: Check system PATH (shutil.which('ffmpeg')).
+    Step B: Check local project bin/ directory (bin/ffmpeg.exe).
+    Step C: Fallback to imageio-ffmpeg and populate bin/ directory.
+
+    Returns:
+        String path to the FFmpeg executable or binary directory, or None if unavailable.
+    """
+    # Step A: Check system PATH
+    ffmpeg_sys = shutil.which("ffmpeg")
+    if ffmpeg_sys:
+        p = Path(ffmpeg_sys).resolve()
+        if p.is_file():
+            return str(p)
+
+    # Step B: Check local project bin/ directory
+    bin_dir = Path(portable_dir).resolve() if portable_dir else (
+        Path(__file__).resolve().parent.parent.parent / "bin"
+    )
+    exe_name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+    local_ffmpeg = bin_dir / exe_name
+    if local_ffmpeg.is_file():
+        return str(local_ffmpeg.resolve())
+
+    # Step C: Auto-fallback via imageio-ffmpeg
+    try:
+        import imageio_ffmpeg
+
+        ffmpeg_pkg = imageio_ffmpeg.get_ffmpeg_exe()
+        if ffmpeg_pkg and Path(ffmpeg_pkg).is_file():
+            try:
+                bin_dir.mkdir(parents=True, exist_ok=True)
+                if not local_ffmpeg.exists():
+                    shutil.copyfile(ffmpeg_pkg, local_ffmpeg)
+                    logger.info("Populated %s from imageio-ffmpeg fallback", local_ffmpeg)
+                    return str(local_ffmpeg.resolve())
+            except Exception as copy_err:
+                logger.debug("Failed copying imageio-ffmpeg to bin: %s", copy_err)
+            return str(Path(ffmpeg_pkg).resolve())
+    except Exception as img_err:
+        logger.debug("imageio-ffmpeg fallback unavailable: %s", img_err)
+
+    return None
+
+
 def resolve_organization_subdir(
     base_dir: Path | str,
     template: Any,

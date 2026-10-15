@@ -25,6 +25,13 @@ export const App: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
 
+  React.useEffect(() => {
+    // Sanitize address bar immediately if query params present (OWASP ASVS V13 - Token Leakage)
+    if (typeof window !== 'undefined' && window.location.search) {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  }, []);
+
   const handleDownloadAll = async (
     rawText: string,
     mode: DownloadMode,
