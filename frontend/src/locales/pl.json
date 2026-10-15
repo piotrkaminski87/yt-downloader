@@ -152,7 +152,7 @@
     "splitChaptersLabel": "Podziel rozdziały na ponumerowane utwory",
     "resetDefaults": "Przywróć domyślne",
     "saveSettings": "Zapisz ustawienia",
-    "saveSuccess": "Ustawienia zostały pomyślnie zapisane i zaszyfrowane!",
+    "saveSuccess": "Ustawienia zostały pomyślnie zapisane",
     "saveError": "Błąd zapisu ustawień: {{error}}"
   },
   "footer": {

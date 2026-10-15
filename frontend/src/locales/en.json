@@ -152,7 +152,7 @@
     "splitChaptersLabel": "Split Chapters into Numbered Tracks",
     "resetDefaults": "Reset Defaults",
     "saveSettings": "Save Settings",
-    "saveSuccess": "Settings saved and securely encrypted!",
+    "saveSuccess": "Settings saved successfully",
     "saveError": "Failed saving settings: {{error}}"
   },
   "footer": {
