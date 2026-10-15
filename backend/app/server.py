@@ -312,39 +312,47 @@ def set_active_webview_window(window: Any) -> None:
 
 def prompt_folder_dialog(initial_dir: Optional[str] = None) -> Optional[str]:
     """Open native OS directory chooser dialog and return resolved path (OWASP ASVS V12)."""
-    init_dir_str = None
+    init_dir_str = ""
     if initial_dir and Path(initial_dir).is_dir():
         init_dir_str = str(Path(initial_dir).resolve())
     else:
-        init_dir_str = str(Path.home() / "Downloads")
-        if not Path(init_dir_str).is_dir():
-            init_dir_str = str(Path.home())
+        dl_dir = Path.home() / "Downloads"
+        init_dir_str = str(dl_dir.resolve()) if dl_dir.is_dir() else str(Path.home().resolve())
 
-    # 1. Primary: Top-most Tkinter Native Folder Dialog
-    try:
-        import tkinter as tk
-        from tkinter import filedialog
+    # Strategy 1: Isolated Python Subprocess (Clean STA thread & dedicated message loop)
+    # Running in an isolated subprocess prevents deadlock with PyWebView / WinForms.
+    if not getattr(sys, "frozen", False):
+        try:
+            import subprocess  # nosec B404
+            escaped_dir = init_dir_str.replace("\\", "\\\\").replace("'", "\\'")
+            code = (
+                "import tkinter as tk; from tkinter import filedialog; import sys; "
+                "root = tk.Tk(); "
+                "root.overrideredirect(True); "
+                "root.geometry('1x1+0+0'); "
+                "root.lift(); "
+                "root.attributes('-topmost', True); "
+                "root.focus_force(); "
+                f"folder = filedialog.askdirectory(parent=root, initialdir='{escaped_dir}', title='Wybierz folder docelowy'); "
+                "root.destroy(); "
+                "if folder: sys.stdout.write(str(folder))"
+            )
+            res = subprocess.run(
+                [sys.executable, "-c", code],  # nosec B603
+                capture_output=True,
+                text=True,
+                timeout=180,
+                check=False,
+            )
+            out = res.stdout.strip()
+            if out and Path(out).is_dir():
+                resolved = str(Path(out).resolve())
+                logger.info("Selected folder via isolated subprocess Tkinter: %s", resolved)
+                return resolved
+        except Exception as exc:
+            logger.warning("Isolated subprocess Tkinter note: %s", exc)
 
-        root = tk.Tk()
-        root.withdraw()
-        root.attributes("-topmost", True)
-        root.lift()
-        root.focus_force()
-
-        folder_selected = filedialog.askdirectory(
-            parent=root,
-            initialdir=init_dir_str,
-            title="Wybierz folder docelowy",
-        )
-        root.destroy()
-        if folder_selected and Path(folder_selected).is_dir():
-            resolved = str(Path(folder_selected).resolve())
-            logger.info("Selected folder via native tkinter dialog: %s", resolved)
-            return resolved
-    except Exception as exc:
-        logger.warning("Native tkinter dialog note: %s", exc)
-
-    # 2. Secondary fallback on Windows: PowerShell FolderBrowserDialog
+    # Strategy 2: Windows PowerShell FolderBrowserDialog with TopMost Host Form
     if sys.platform == "win32":
         try:
             import subprocess  # nosec B404
@@ -353,7 +361,6 @@ def prompt_folder_dialog(initial_dir: Optional[str] = None) -> Optional[str]:
                 "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
                 "Add-Type -AssemblyName System.Windows.Forms; "
                 "$dlg = New-Object System.Windows.Forms.FolderBrowserDialog; "
-                "$dlg.AutoUpgradeEnabled = $true; "
                 "$dlg.ShowNewFolderButton = $true; "
                 "$dlg.Description = 'Wybierz folder docelowy'; "
             )
@@ -362,6 +369,7 @@ def prompt_folder_dialog(initial_dir: Optional[str] = None) -> Optional[str]:
             ps_script += (
                 "$form = New-Object System.Windows.Forms.Form; "
                 "$form.TopMost = $true; "
+                "$form.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen; "
                 "$form.WindowState = [System.Windows.Forms.FormWindowState]::Minimized; "
                 "$form.Show(); "
                 "$form.Activate(); "
@@ -373,7 +381,7 @@ def prompt_folder_dialog(initial_dir: Optional[str] = None) -> Optional[str]:
                 ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", ps_script],  # nosec B603 B607
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=180,
                 check=False,
             )
             out = res.stdout.strip()
@@ -383,6 +391,31 @@ def prompt_folder_dialog(initial_dir: Optional[str] = None) -> Optional[str]:
                 return resolved
         except Exception as exc:
             logger.warning("PowerShell FolderBrowserDialog note: %s", exc)
+
+    # Strategy 3: In-process Tkinter fallback
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+
+        root = tk.Tk()
+        root.overrideredirect(True)
+        root.geometry("1x1+0+0")
+        root.lift()
+        root.attributes("-topmost", True)
+        root.focus_force()
+
+        folder_selected = filedialog.askdirectory(
+            parent=root,
+            initialdir=init_dir_str,
+            title="Wybierz folder docelowy",
+        )
+        root.destroy()
+        if folder_selected and Path(folder_selected).is_dir():
+            resolved = str(Path(folder_selected).resolve())
+            logger.info("Selected folder via in-process Tkinter dialog: %s", resolved)
+            return resolved
+    except Exception as exc:
+        logger.warning("In-process Tkinter dialog note: %s", exc)
 
     return None
 
