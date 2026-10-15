@@ -497,26 +497,14 @@ class TaskManager:
         ffmpeg_path: Optional[Path],
     ) -> Dict[str, Any]:
         """Construct secure, hardened yt-dlp parameter dictionary."""
-        # Safe organization template
-        if request.folder_template == FolderOrganizationTemplate.BY_UPLOADER:
-            sub_part = "%(uploader,channel|Unknown)s"
-        elif request.folder_template == FolderOrganizationTemplate.BY_DATE:
-            sub_part = "%(upload_date>%Y-%m|Unknown)s"
-        else:
-            sub_part = None
-
-        if sub_part:
-            target_base = output_dir / sub_part
-        else:
-            target_base = output_dir
-
+        # Force all downloads to save directly into output_dir without extra subfolders
         if request.split_chapters:
             outtmpl: Any = {
-                "default": str(target_base / "%(title)s [%(id)s].%(ext)s"),
-                "chapter": str(target_base / "%(title)s" / "%(section_number)02d - %(section_title)s.%(ext)s"),
+                "default": str(output_dir / "%(title)s [%(id)s].%(ext)s"),
+                "chapter": str(output_dir / "%(title)s - %(section_number)02d - %(section_title)s.%(ext)s"),
             }
         else:
-            outtmpl = str(target_base / "%(title)s [%(id)s].%(ext)s")
+            outtmpl = str(output_dir / "%(title)s [%(id)s].%(ext)s")
 
         ydl_opts: Dict[str, Any] = {
             "outtmpl": outtmpl,
