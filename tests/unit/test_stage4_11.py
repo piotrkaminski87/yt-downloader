@@ -181,8 +181,10 @@ class TestFolderEndpoints:
 
     def test_select_folder_requires_auth(self, test_app):
         client, _, _ = test_app
-        resp = client.post("/api/system/select-folder")
+        resp = client.post("/api/select-folder")
         assert resp.status_code == 403
+        resp_sys = client.post("/api/system/select-folder")
+        assert resp_sys.status_code == 403
 
     def test_select_folder_success(self, test_app, monkeypatch):
         client, token, tmp_path = test_app
@@ -191,20 +193,27 @@ class TestFolderEndpoints:
 
         monkeypatch.setattr("backend.app.server.prompt_folder_dialog", lambda initial_dir=None: str(target_dir))
 
-        resp = client.post("/api/system/select-folder", headers={"X-App-Token": token})
+        resp = client.post("/api/select-folder", headers={"X-App-Token": token})
         assert resp.status_code == 200
         data = resp.json()
         assert data["cancelled"] is False
+        assert data["selected_folder"] == str(target_dir.resolve())
         assert data["selected_path"] == str(target_dir.resolve())
+
+        # Also verify legacy /api/system/select-folder compatibility
+        resp_sys = client.post("/api/system/select-folder", headers={"X-App-Token": token})
+        assert resp_sys.status_code == 200
+        assert resp_sys.json()["selected_folder"] == str(target_dir.resolve())
 
     def test_select_folder_cancelled(self, test_app, monkeypatch):
         client, token, _ = test_app
         monkeypatch.setattr("backend.app.server.prompt_folder_dialog", lambda initial_dir=None: None)
 
-        resp = client.post("/api/system/select-folder", headers={"X-App-Token": token})
+        resp = client.post("/api/select-folder", headers={"X-App-Token": token})
         assert resp.status_code == 200
         data = resp.json()
         assert data["cancelled"] is True
+        assert data["selected_folder"] is None
         assert data["selected_path"] is None
 
     def test_open_folder_endpoint(self, test_app, monkeypatch):

@@ -450,7 +450,9 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
               onClick={handleSelectFolder}
               disabled={isSelectingFolder}
               title={t('bulkInput.folderDialogTooltip')}
-              className="h-10 w-10 glass-pill hover:bg-slate-200 dark:hover:bg-white/[0.08] text-slate-700 dark:text-slate-200 rounded-xl transition-all duration-200 flex items-center justify-center shrink-0 active:scale-95 disabled:opacity-50"
+              className={`h-10 w-10 glass-pill hover:bg-slate-200 dark:hover:bg-white/[0.08] text-slate-700 dark:text-slate-200 rounded-xl transition-all duration-200 flex items-center justify-center shrink-0 active:scale-95 disabled:opacity-60 ${
+                isSelectingFolder ? 'ring-2 ring-blue-500/50 bg-blue-500/10 cursor-wait' : ''
+              }`}
             >
               {isSelectingFolder ? (
                 <Loader2 className="w-4 h-4 text-blue-600 dark:text-blue-400 animate-spin" />

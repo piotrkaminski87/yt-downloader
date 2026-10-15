@@ -227,17 +227,21 @@ export const api = {
     // Local REST fallback (works seamlessly in browser & PyWebView)
     try {
       const endpoint = initialPath
-        ? `/api/system/select-folder?initial_dir=${encodeURIComponent(initialPath)}`
-        : '/api/system/select-folder';
-      const res = await request<{ selected_path: string | null; cancelled: boolean }>(
-        endpoint,
-        { method: 'POST' }
-      );
-      if (res && res.selected_path) {
-        return res.selected_path;
+        ? `/api/select-folder?initial_dir=${encodeURIComponent(initialPath)}`
+        : '/api/select-folder';
+      const res = await request<{
+        selected_folder?: string | null;
+        selected_path?: string | null;
+        cancelled?: boolean;
+      }>(endpoint, {
+        method: 'POST',
+        body: JSON.stringify({ initial_dir: initialPath || null }),
+      });
+      if (res) {
+        return res.selected_folder || res.selected_path || null;
       }
     } catch (err) {
-      console.warn('REST select-folder failed:', err);
+      console.warn('REST /api/select-folder failed:', err);
     }
 
     return null;

@@ -285,6 +285,7 @@ class DirectoryValidationResponse(BaseModel):
 
 class FolderSelectResponse(BaseModel):
     """Result of native OS folder selection dialog."""
+    selected_folder: Optional[str] = None
     selected_path: Optional[str] = None
     cancelled: bool = False
 
@@ -300,9 +301,32 @@ class FolderOpenResponse(BaseModel):
     path: str
 
 
+_active_webview_window: Any = None
+
+
+def set_active_webview_window(window: Any) -> None:
+    """Register the active PyWebView window reference for native dialogs."""
+    global _active_webview_window
+    _active_webview_window = window
+
+
 def prompt_folder_dialog(initial_dir: Optional[str] = None) -> Optional[str]:
     """Open native OS directory chooser dialog and return resolved path (OWASP ASVS V12)."""
-    # 1. Try tkinter (built into standard Python library on Windows/macOS/Linux)
+    # 0. Check active PyWebView window if running inside PyWebView desktop app
+    if _active_webview_window is not None:
+        try:
+            import webview
+            init_d = str(Path(initial_dir).resolve()) if initial_dir and Path(initial_dir).is_dir() else ""
+            res = _active_webview_window.create_file_dialog(webview.FOLDER_DIALOG, directory=init_d)
+            if res and len(res) > 0:
+                p = Path(res[0]).resolve()
+                if p.is_dir():
+                    logger.info("Selected folder via active PyWebView dialog: %s", p)
+                    return str(p)
+        except Exception as exc:
+            logger.debug("PyWebView create_file_dialog note: %s", exc)
+
+    # 1. Fallback (e.g. dev mode in regular browser): invoke headless top-level tkinter dialog
     try:
         import tkinter as tk
         from tkinter import filedialog
@@ -311,23 +335,23 @@ def prompt_folder_dialog(initial_dir: Optional[str] = None) -> Optional[str]:
         root.withdraw()
         root.attributes("-topmost", True)
 
-        init_dir = None
+        init_dir_str = None
         if initial_dir and Path(initial_dir).is_dir():
-            init_dir = str(Path(initial_dir).resolve())
+            init_dir_str = str(Path(initial_dir).resolve())
 
-        folder = filedialog.askdirectory(
-            initialdir=init_dir,
+        folder_selected = filedialog.askdirectory(
+            initialdir=init_dir_str,
             title="Select Destination Directory",
         )
         root.destroy()
-        if folder and Path(folder).is_dir():
-            resolved = str(Path(folder).resolve())
-            logger.info("Selected folder via native dialog: %s", resolved)
+        if folder_selected and Path(folder_selected).is_dir():
+            resolved = str(Path(folder_selected).resolve())
+            logger.info("Selected folder via native tkinter dialog: %s", resolved)
             return resolved
     except Exception as exc:
         logger.debug("Native tkinter dialog note: %s", exc)
 
-    # 2. Fallback on Windows: PowerShell FolderBrowserDialog
+    # 2. Secondary fallback on Windows: PowerShell FolderBrowserDialog
     if sys.platform == "win32":
         try:
             import subprocess  # nosec B404
@@ -539,15 +563,41 @@ def create_app(
         except (PathTraversalError, StorageAccessError) as err:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err)) from err
 
+    @app.post("/api/select-folder", response_model=FolderSelectResponse)
     @app.post("/api/system/select-folder", response_model=FolderSelectResponse)
     @app.post("/api/v1/system/select-folder", response_model=FolderSelectResponse)
-    async def select_folder_endpoint(initial_dir: Optional[str] = None) -> FolderSelectResponse:
+    async def select_folder_endpoint(
+        request: Request,
+        initial_dir: Optional[str] = None,
+    ) -> FolderSelectResponse:
         """Prompt user with native OS folder selection dialog."""
+        target_dir = initial_dir
+        if not target_dir:
+            try:
+                body = await request.json()
+                if isinstance(body, dict):
+                    target_dir = body.get("initial_dir") or body.get("selected_folder") or body.get("path")
+            except Exception:
+                pass
+
         loop = asyncio.get_running_loop()
-        selected = await loop.run_in_executor(None, prompt_folder_dialog, initial_dir)
+        selected = await loop.run_in_executor(None, prompt_folder_dialog, target_dir)
         if selected:
-            return FolderSelectResponse(selected_path=selected, cancelled=False)
-        return FolderSelectResponse(selected_path=None, cancelled=True)
+            resolved_p = Path(selected).resolve()
+            # Validate that returned path exists and is a directory
+            if resolved_p.exists() and resolved_p.is_dir():
+                path_str = str(resolved_p)
+                # Verify safe path: no null bytes, no UNC paths
+                if not path_str.startswith(("\\\\", "//")) and "\x00" not in path_str:
+                    logger.info("Folder selection validated: %s", path_str)
+                    return FolderSelectResponse(
+                        selected_folder=path_str,
+                        selected_path=path_str,
+                        cancelled=False,
+                    )
+                else:
+                    logger.warning("Selected folder rejected as unsafe: %s", path_str)
+        return FolderSelectResponse(selected_folder=None, selected_path=None, cancelled=True)
 
     @app.post("/api/system/open-folder", response_model=FolderOpenResponse)
     @app.post("/api/v1/system/open-folder", response_model=FolderOpenResponse)

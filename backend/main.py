@@ -356,6 +356,11 @@ def bootstrap_server(
         background_color="#0F172A",
     )
     desktop_api.set_window(window)
+    try:
+        from backend.app.server import set_active_webview_window
+        set_active_webview_window(window)
+    except Exception as exc:
+        logger.debug("Failed setting active webview window: %s", exc)
 
     try:
         from backend.app.windows_taskbar import taskbar_manager
