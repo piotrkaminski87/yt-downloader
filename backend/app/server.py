@@ -339,84 +339,41 @@ def set_active_webview_window(window: Any) -> None:
 
 
 def prompt_folder_dialog(initial_dir: Optional[str] = None) -> Optional[str]:
-    """Open native OS directory chooser dialog and return resolved path (OWASP ASVS V12)."""
-    init_dir_str = ""
+    """Open safe STA-isolated Windows Forms directory chooser dialog (OWASP ASVS V12)."""
+    import subprocess  # nosec B404
+
+    ps_script = (
+        "[System.Reflection.Assembly]::LoadWithPartialName('System.windows.forms') | Out-Null; "
+        "$f = New-Object System.Windows.Forms.FolderBrowserDialog; "
+        "$f.ShowNewFolderButton = $true; "
+        "$f.Description = 'Wybierz folder docelowy'; "
+    )
     if initial_dir and Path(initial_dir).is_dir():
-        init_dir_str = str(Path(initial_dir).resolve())
-    else:
-        dl_dir = Path.home() / "Downloads"
-        init_dir_str = str(dl_dir.resolve()) if dl_dir.is_dir() else str(Path.home().resolve())
+        escaped_dir = str(Path(initial_dir).resolve()).replace("'", "''")
+        ps_script += f"$f.SelectedPath = '{escaped_dir}'; "
 
-    # Strategy 1: Active PyWebView window dialog (if running inside pywebview desktop shell)
-    if _active_webview_window is not None:
-        try:
-            import webview
+    ps_script += "if($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK){ Write-Output $f.SelectedPath }"
 
-            res = _active_webview_window.create_file_dialog(
-                webview.FOLDER_DIALOG,
-                directory=init_dir_str,
-            )
-            if res:
-                chosen = res[0] if isinstance(res, (list, tuple)) else str(res)
-                if chosen and Path(chosen).is_dir():
-                    logger.info("Selected folder via active pywebview window: %s", chosen)
-                    return str(Path(chosen).resolve())
-            return None
-        except Exception as exc:
-            logger.warning("Active pywebview window create_file_dialog note: %s", exc)
-
-    # Strategy 2: Python subprocess with Tkinter (clean STA thread, withdrawn parent)
-    if not getattr(sys, "frozen", False):
-        try:
-            import subprocess  # nosec B404
-
-            escaped_dir = init_dir_str.replace("\\", "\\\\").replace("'", "\\'")
-            code = (
-                "import tkinter as tk; from tkinter import filedialog; import sys; "
-                "root = tk.Tk(); "
-                "root.withdraw(); "
-                "root.wm_attributes('-topmost', True); "
-                f"folder = filedialog.askdirectory(initialdir='{escaped_dir}', title='Wybierz folder docelowy'); "
-                "root.destroy(); "
-                "if folder: sys.stdout.write(str(folder))"
-            )
-            res = subprocess.run(
-                [sys.executable, "-c", code],  # nosec B603
-                capture_output=True,
-                text=True,
-                timeout=60,
-                check=False,
-            )
-            out = res.stdout.strip()
-            if out and Path(out).is_dir():
-                resolved = str(Path(out).resolve())
-                logger.info("Selected folder via isolated subprocess Tkinter: %s", resolved)
-                return resolved
-        except Exception as exc:
-            logger.warning("Isolated subprocess Tkinter note: %s", exc)
-
-    # Strategy 3: In-process Tkinter fallback
     try:
-        import tkinter as tk
-        from tkinter import filedialog
-
-        root = tk.Tk()
-        root.withdraw()
-        root.wm_attributes("-topmost", True)
-
-        folder_selected = filedialog.askdirectory(
-            initialdir=init_dir_str,
-            title="Wybierz folder docelowy",
+        creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        res = subprocess.run(
+            ["powershell", "-NoProfile", "-Sta", "-Command", ps_script],
+            capture_output=True,
+            text=True,
+            creationflags=creation_flags,
+            timeout=120,
+            check=False,
         )
-        root.destroy()
-        if folder_selected and Path(folder_selected).is_dir():
-            resolved = str(Path(folder_selected).resolve())
-            logger.info("Selected folder via in-process Tkinter dialog: %s", resolved)
+        selected = res.stdout.strip() or None
+        if selected and Path(selected).is_dir():
+            resolved = str(Path(selected).resolve())
+            logger.info("Selected folder via STA Windows Forms dialog: %s", resolved)
             return resolved
     except Exception as exc:
-        logger.warning("In-process Tkinter dialog note: %s", exc)
+        logger.warning("STA Windows Forms dialog note: %s", exc)
 
     return None
+
 
 
 # ==============================================================================

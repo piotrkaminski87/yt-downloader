@@ -83,33 +83,30 @@ class TestFolderPickerEndpointAndValidation:
 
 
 class TestPromptFolderDialogLogic:
-    """Test prompt_folder_dialog strategies."""
+    """Test prompt_folder_dialog STA execution."""
 
-    def test_pywebview_window_active_success(self, tmp_path: Path) -> None:
-        """When an active PyWebView window is bound, create_file_dialog is called."""
-        mock_window = MagicMock()
-        mock_window.create_file_dialog.return_value = (str(tmp_path),)
+    def test_prompt_folder_dialog_success(self, tmp_path: Path) -> None:
+        """When user selects folder in STA dialog, returns resolved directory."""
+        target = str(tmp_path.resolve())
+        mock_res = MagicMock()
+        mock_res.stdout = f"{target}\n"
+        with patch("subprocess.run", return_value=mock_res) as mock_run:
+            chosen = prompt_folder_dialog(target)
+            assert chosen == target
+            mock_run.assert_called_once()
+            args, kwargs = mock_run.call_args
+            assert "-Sta" in args[0]
+            assert "FolderBrowserDialog" in args[0][-1]
 
-        set_active_webview_window(mock_window)
-        try:
-            chosen = prompt_folder_dialog(str(tmp_path))
-            assert chosen == str(tmp_path.resolve())
-            mock_window.create_file_dialog.assert_called_once()
-        finally:
-            set_active_webview_window(None)
-
-    def test_pywebview_window_active_cancelled(self) -> None:
-        """When active PyWebView window user cancels, returns None."""
-        mock_window = MagicMock()
-        mock_window.create_file_dialog.return_value = None
-
-        set_active_webview_window(mock_window)
-        try:
+    def test_prompt_folder_dialog_cancelled(self) -> None:
+        """When user cancels STA dialog, returns None."""
+        mock_res = MagicMock()
+        mock_res.stdout = ""
+        with patch("subprocess.run", return_value=mock_res) as mock_run:
             chosen = prompt_folder_dialog()
             assert chosen is None
-            mock_window.create_file_dialog.assert_called_once()
-        finally:
-            set_active_webview_window(None)
+            mock_run.assert_called_once()
+
 
 
 class TestOpenFolderEndpoint:
