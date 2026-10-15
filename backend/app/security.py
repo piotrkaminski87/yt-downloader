@@ -82,7 +82,7 @@ def generate_session_token(nbytes: int = 32) -> str:
 def verify_app_token(provided_token: Optional[str], expected_token: str) -> bool:
     """Validate a caller-supplied token using constant-time comparison.
 
-    Protects against timing attacks on authentication tokens.
+    Protects against timing attacks on authentication tokens (OWASP ASVS V2 & V13).
 
     Args:
         provided_token: The token sent in request headers or handshake.
@@ -91,7 +91,7 @@ def verify_app_token(provided_token: Optional[str], expected_token: str) -> bool
     Returns:
         True if tokens match exactly; False otherwise.
     """
-    if not provided_token or not expected_token:
+    if not isinstance(provided_token, str) or not isinstance(expected_token, str):
         return False
     return secrets.compare_digest(provided_token, expected_token)
 
@@ -106,7 +106,8 @@ def sanitize_filename(filename: str, max_length: int = 255) -> str:
     Rules enforced:
     - Strips leading and trailing whitespace, dots, and directory separators.
     - Replaces invalid Windows characters (<>:"/\\|?*) and control chars with underscores.
-    - Rejects or prefixes Windows reserved device names (e.g. CON, PRN, AUX, NUL).
+    - Rejects or prefixes Windows reserved device names (CON, PRN, AUX, NUL, COM1-9, LPT1-9).
+    - Strips trailing dots and spaces to prevent Windows filesystem issues.
     - Truncates base filename to max_length bytes while preserving extension.
 
     Args:
@@ -134,10 +135,19 @@ def sanitize_filename(filename: str, max_length: int = 255) -> str:
     # Replace forbidden Windows characters
     cleaned = INVALID_FILENAME_CHARS_REGEX.sub("_", cleaned)
 
+    # Strip trailing dots and spaces from stem and whole filename (Windows FS limitation)
+    if "." in cleaned:
+        stem, ext = cleaned.rsplit(".", 1)
+        stem = stem.rstrip(". ")
+        ext = ext.rstrip(". ")
+        cleaned = f"{stem}.{ext}" if stem else f"download.{ext}"
+    else:
+        cleaned = cleaned.rstrip(". ")
+
     if not cleaned:
         cleaned = "download"
 
-    # Check for reserved Windows device names
+    # Check for reserved Windows device names (CON, PRN, AUX, NUL, COM1-9, LPT1-9)
     base_name = cleaned.split(".")[0].upper()
     if base_name in WINDOWS_RESERVED_NAMES:
         cleaned = f"safe_{cleaned}"
@@ -145,8 +155,13 @@ def sanitize_filename(filename: str, max_length: int = 255) -> str:
     # Enforce maximum length limit while preserving extension
     if len(cleaned.encode("utf-8")) > max_length:
         ext = "".join(Path(cleaned).suffixes)
-        stem = cleaned[: max_length - len(ext) - 4]
+        stem = cleaned[: max_length - len(ext) - 4].rstrip(". ")
         cleaned = f"{stem}{ext}"
+
+    # Final pass: guarantee no trailing dots or spaces
+    cleaned = cleaned.rstrip(". ")
+    if not cleaned:
+        cleaned = "download"
 
     return cleaned
 

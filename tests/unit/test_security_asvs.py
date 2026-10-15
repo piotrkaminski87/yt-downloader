@@ -88,6 +88,13 @@ class TestFilenameSanitizationASVS:
         assert len(safe.encode("utf-8")) <= 255
         assert safe.endswith(".flac")
 
+    def test_trailing_dots_and_spaces_stripped(self) -> None:
+        """Trailing dots and spaces must be completely stripped to prevent Windows FS errors."""
+        assert sanitize_filename("song... ") == "song"
+        assert sanitize_filename("track. ") == "track"
+        assert sanitize_filename("title   ") == "title"
+        assert sanitize_filename("name .mp3") == "name.mp3"
+
 
 class TestTokenAuthenticationASVS:
     """OWASP ASVS V1 & V13: Session / API Token Authentication & Timing Attack Defense."""
@@ -167,3 +174,35 @@ class TestTokenAuthenticationASVS:
             assert msg.get("event") == "snapshot"
             assert "tasks" in msg
             assert "global_progress" in msg
+
+    def test_websocket_blocks_unauthorized_external_origin(self, tmp_path: Path) -> None:
+        """ASVS V13: WebSocket handshakes from untrusted external origins must be rejected."""
+        token = generate_session_token(32)
+        settings = Settings(
+            APP_NAME="Test Secure App",
+            HOST="127.0.0.1",
+            PORT=8000,
+            SESSION_TOKEN=token,
+        )
+        app = create_app(
+            session_token=token,
+            app_settings=settings,
+            allowed_download_roots=[tmp_path],
+        )
+        client = TestClient(app)
+
+        # External origin rejected
+        with pytest.raises(Exception):
+            with client.websocket_connect(
+                f"/ws/progress?token={token}",
+                headers={"Origin": "https://malicious-attacker.com"},
+            ):
+                pass
+
+        # Local origin accepted
+        with client.websocket_connect(
+            f"/ws/progress?token={token}",
+            headers={"Origin": "http://127.0.0.1:5173"},
+        ) as ws:
+            msg = ws.receive_json()
+            assert msg.get("event") == "snapshot"

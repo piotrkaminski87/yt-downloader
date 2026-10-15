@@ -224,6 +224,34 @@ class AppTokenAuthMiddleware:
 
         elif scope["type"] == "websocket":
             headers = dict(scope.get("headers", []))
+
+            # Validate WebSocket origin against loopback/native webview origins (OWASP ASVS V13)
+            origin_bytes = headers.get(b"origin")
+            if origin_bytes:
+                origin_str = origin_bytes.decode("latin-1").strip()
+                if origin_str and origin_str != "null" and not origin_str.startswith("file://"):
+                    try:
+                        parsed_origin = urllib.parse.urlsplit(origin_str)
+                        if parsed_origin.hostname not in ("127.0.0.1", "localhost", "::1"):
+                            logger.warning("Rejected unauthorized WebSocket handshake from external origin: %s", origin_str)
+                            message = await receive()
+                            if message["type"] == "websocket.connect":
+                                await send({
+                                    "type": "websocket.close",
+                                    "code": 1008,  # Policy Violation / Forbidden
+                                    "reason": "Forbidden: Invalid origin",
+                                })
+                            return
+                    except Exception:
+                        message = await receive()
+                        if message["type"] == "websocket.connect":
+                            await send({
+                                "type": "websocket.close",
+                                "code": 1008,
+                                "reason": "Forbidden: Invalid origin",
+                            })
+                        return
+
             token = headers.get(b"x-app-token", b"").decode("latin-1")
 
             # Fallback to query param (?token=... or ?x-app-token=...) for standard browser WebSocket API
@@ -1070,7 +1098,9 @@ def create_app(
             ws_manager.set_event_loop(asyncio.get_running_loop())
         except RuntimeError:
             pass
-        await ws_manager.connect(websocket)
+        connected = await ws_manager.connect(websocket)
+        if not connected:
+            return
         try:
             # Immediately send initial snapshot of all tasks and global progress
             tasks = task_manager.get_all_tasks()

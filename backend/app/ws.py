@@ -36,8 +36,22 @@ class ConnectionManager:
         """Current registered event loop."""
         return self._loop
 
-    async def connect(self, websocket: WebSocket) -> None:
-        """Register a newly accepted WebSocket connection."""
+    async def connect(self, websocket: WebSocket) -> bool:
+        """Register a newly accepted WebSocket connection after validating origin."""
+        origin = websocket.headers.get("origin")
+        if origin and origin != "null" and not origin.startswith("file://"):
+            try:
+                import urllib.parse
+
+                parsed = urllib.parse.urlsplit(origin)
+                if parsed.hostname not in ("127.0.0.1", "localhost", "::1"):
+                    logger.warning("Rejected WebSocket client from unauthorized origin: %s", origin)
+                    await websocket.close(code=1008, reason="Forbidden: Invalid origin")
+                    return False
+            except Exception:
+                await websocket.close(code=1008, reason="Forbidden: Invalid origin")
+                return False
+
         await websocket.accept()
         async with self._lock:
             self._active_connections.add(websocket)
@@ -45,6 +59,7 @@ class ConnectionManager:
             "WebSocket client connected. Total active subscribers: %d",
             len(self._active_connections),
         )
+        return True
 
     async def disconnect(self, websocket: WebSocket) -> None:
         """Unregister a disconnected WebSocket connection."""
