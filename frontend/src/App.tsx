@@ -109,17 +109,6 @@ export const App: React.FC = () => {
               <span>{t('hero.preferencesAction')}</span>
             </button>
           </div>
-
-          {/* Architectural Security Badges */}
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 pt-2 text-[11px] text-slate-500 font-mono">
-            <span>{t('hero.badgeEncrypted')}</span>
-            <span>•</span>
-            <span>{t('hero.badgeFfmpeg')}</span>
-            <span>•</span>
-            <span>{t('hero.badgeLoopback')}</span>
-            <span>•</span>
-            <span>{t('hero.badgeSupplyChain')}</span>
-          </div>
         </section>
 
         {/* Bulk Input Card */}
