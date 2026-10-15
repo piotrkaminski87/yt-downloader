@@ -6,7 +6,6 @@ import {
   Loader2,
   Moon,
   Settings,
-  ShieldCheck,
   Sparkles,
   Sun,
   Wifi,
@@ -109,10 +108,6 @@ export const Header: React.FC<HeaderProps> = ({ isConnected, onOpenSettings }) =
                 {t('common.version')}
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>{t('header.subtitle')}</span>
-            </p>
           </div>
         </div>
 
