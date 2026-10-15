@@ -39,7 +39,7 @@ class Settings(BaseSettings):
 
     # Core Application Metadata
     APP_NAME: str = "YouTube Downloader & Audio Extractor"
-    APP_VERSION: str = "1.0.0"
+    APP_VERSION: str = "1.0.1"
     DEBUG: bool = False
 
     # Server Network Binding - Strictly Loopback

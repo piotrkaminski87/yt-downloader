@@ -27,7 +27,7 @@ Write-Host "=================================================================" -
 Write-Host "`n==> [1/5] Compiling frontend distribution bundle..." -ForegroundColor Yellow
 Push-Location "frontend"
 try {
-    npm run build
+    cmd.exe /c npm run build
     if ($LASTEXITCODE -ne 0) {
         throw "Frontend compilation failed with exit code $LASTEXITCODE"
     }
@@ -79,13 +79,13 @@ if ($env:SIGN_CERT_THUMBPRINT) {
 }
 
 if (-not $cert) {
-    $existingCerts = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Subject -like "*CN=Piotr Kamiński*" }
+    $existingCerts = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Subject -like "*CN=Piotr Kami*" }
     if ($existingCerts) {
         $cert = $existingCerts[0]
         Write-Host "Found existing certificate for '$($cert.Subject)' [Thumbprint: $($cert.Thumbprint)]"
     } else {
         Write-Host "Generating self-signed certificate for 'CN=Piotr Kamiński'..."
-        $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=Piotr Kamiński" -CertStoreLocation "Cert:\CurrentUser\My" -NotAfter (Get-Date).AddYears(5) -HashAlgorithm "SHA256"
+        $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=Piotr Kaminski" -CertStoreLocation "Cert:\CurrentUser\My" -NotAfter (Get-Date).AddYears(5) -HashAlgorithm "SHA256"
         Write-Host "Generated certificate: $($cert.Subject)"
     }
 }
