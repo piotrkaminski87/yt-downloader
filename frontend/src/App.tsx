@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Clipboard, Inbox, Layers } from 'lucide-react';
+import { Inbox, Layers } from 'lucide-react';
 import { BulkUrlInput } from './components/BulkUrlInput';
 import { DownloadItemCard } from './components/DownloadItemCard';
 import { Header } from './components/Header';
@@ -87,20 +87,6 @@ export const App: React.FC = () => {
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-xl mx-auto leading-relaxed pt-0.5">
             {t('hero.description')}
           </p>
-
-          {/* Quick Action Navigation */}
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <button
-              onClick={() => {
-                const el = document.querySelector('textarea');
-                el?.focus();
-              }}
-              className="glass-button-glow inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-semibold text-white tracking-wide transition-all duration-300 active:scale-95 shadow-md shadow-blue-600/20"
-            >
-              <Clipboard className="w-3.5 h-3.5" />
-              <span>{t('hero.pasteAction')}</span>
-            </button>
-          </div>
         </section>
 
         {/* Bulk Input Card */}
