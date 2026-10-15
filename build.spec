@@ -26,6 +26,7 @@ if frontend_dist.is_dir():
     datas.append((str(frontend_dist), "frontend/dist"))
 
 hidden_imports = [
+    'uvicorn',
     'uvicorn.logging',
     'uvicorn.loops',
     'uvicorn.loops.auto',
@@ -34,6 +35,7 @@ hidden_imports = [
     'uvicorn.protocols.http.auto',
     'uvicorn.protocols.websockets',
     'uvicorn.protocols.websockets.auto',
+    'websockets',
     'websockets.legacy',
     'websockets.legacy.server',
     'engineio.async_drivers.asgi',
@@ -42,6 +44,10 @@ hidden_imports = [
     'yt_dlp.postprocessor',
     'cryptography',
     'imageio_ffmpeg',
+    'webview',
+    'win32crypt',
+    'clr_loader',
+    'pythonnet',
 ]
 
 a = Analysis(
@@ -73,7 +79,7 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     upx_exclude=[],
     runtime_tmpdir=None,
     console=False,
@@ -81,4 +87,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    version='version_info.txt',
 )
