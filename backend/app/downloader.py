@@ -447,6 +447,14 @@ class TaskManager:
                             task.title = info.get("title") or task.title
                             task.thumbnail = info.get("thumbnail") or task.thumbnail
                             task.format_label = info.get("format") or task.format_label
+                            if not task.output_path:
+                                try:
+                                    prep = ydl.prepare_filename(info)
+                                    if request.mode == DownloadMode.MP3:
+                                        prep = os.path.splitext(prep)[0] + ".mp3"
+                                    task.output_path = prep
+                                except Exception:
+                                    pass
 
                 # Mark completed if not already marked or cancelled
                 self._mark_completed(task_id)
@@ -701,10 +709,14 @@ class TaskManager:
                 self._broadcast_event("task_update", task_copy)
 
         elif status == "finished":
+            fn = d.get("filename")
             with self._lock:
                 task = self._tasks.get(task_id)
                 if not task or task.status == TaskStatus.CANCELLED:
                     return
+
+                if fn:
+                    task.output_path = str(fn)
 
                 # If mode is MP3, the file now proceeds to FFmpeg compression
                 if mode == DownloadMode.MP3:
@@ -779,6 +791,8 @@ class TaskManager:
                 return
             task.status = TaskStatus.COMPLETED
             task.progress_percent = 100.0
+            if not task.output_path and task.target_dir:
+                task.output_path = str(task.target_dir)
             task.updated_at = time.time()
             task_copy = task.model_copy()
 

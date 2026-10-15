@@ -15,7 +15,7 @@ from enum import Enum
 from typing import Any, Dict, List, Literal, Optional
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 # Strictly allowlisted YouTube domains
@@ -234,6 +234,7 @@ class TaskProgress(BaseModel):
     eta_seconds: Optional[int] = None
     error_message: Optional[str] = None
     output_path: Optional[str] = None
+    file_path: Optional[str] = None
     target_dir: Optional[str] = None
     embed_metadata: bool = True
     normalize_audio: bool = False
@@ -243,6 +244,14 @@ class TaskProgress(BaseModel):
     rate_limit_kbps: Optional[int] = None
     created_at: float
     updated_at: float
+
+    @model_validator(mode="after")
+    def sync_output_and_file_path(self) -> "TaskProgress":
+        if self.output_path and not self.file_path:
+            self.file_path = self.output_path
+        elif self.file_path and not self.output_path:
+            self.output_path = self.file_path
+        return self
 
 
 class GlobalProgress(BaseModel):

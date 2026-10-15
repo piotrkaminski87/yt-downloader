@@ -318,16 +318,19 @@ class FolderSelectResponse(BaseModel):
     cancelled: bool = False
 
 
-class FolderOpenRequest(BaseModel):
+class OpenFolderRequest(BaseModel):
     """Payload for opening directory or highlighting file in native file explorer."""
-    path: Optional[str] = Field(default=None, description="Target directory path to reveal")
     file_path: Optional[str] = Field(default=None, description="Target file path to highlight in explorer")
+    path: Optional[str] = Field(default=None, description="Target directory path to reveal")
+
+FolderOpenRequest = OpenFolderRequest
 
 
 class FolderOpenResponse(BaseModel):
     """Result of opening directory in native file explorer."""
-    opened: bool
+    opened: bool = True
     path: str
+    status: str = "ok"
 
 
 _active_webview_window: Any = None
@@ -594,35 +597,60 @@ def create_app(
     @app.post("/api/open-folder", response_model=FolderOpenResponse)
     @app.post("/api/system/open-folder", response_model=FolderOpenResponse)
     @app.post("/api/v1/system/open-folder", response_model=FolderOpenResponse)
-    async def open_folder_endpoint(payload: FolderOpenRequest) -> FolderOpenResponse:
-        """Safely open destination folder or highlight specific file in OS File Explorer (OWASP ASVS V12)."""
-        target_file = (payload.file_path or "").strip()
-        target_dir = (payload.path or "").strip()
+    def open_folder(req: OpenFolderRequest) -> FolderOpenResponse:
+        """Safely open destination folder or highlight specific file in OS File Explorer."""
+        target_file = (req.file_path or "").strip()
+        target_dir = (req.path or "").strip()
         target = target_file or target_dir
         if not target:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing folder or file path.")
-        resolved = Path(target).resolve()
-        if not resolved.exists():
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Target path not found: {target}")
+        path_obj = Path(target).resolve()
+        path = str(path_obj)
         try:
-            if sys.platform == "win32":
-                import subprocess  # nosec B404
-                if target_file and resolved.is_file():
-                    subprocess.Popen(["explorer", f"/select,{os.path.normpath(str(resolved))}"])  # nosec B603 B607
+            if path_obj.exists():
+                if sys.platform == "win32":
+                    import subprocess  # nosec B404
+                    if path_obj.is_file():
+                        # Select the file directly in Windows Explorer
+                        subprocess.Popen(f'explorer /select,"{path}"')
+                    else:
+                        if hasattr(os, "startfile"):
+                            os.startfile(path)
+                        else:
+                            subprocess.Popen(f'explorer "{path}"')
+                elif sys.platform == "darwin":
+                    import subprocess  # nosec B404
+                    subprocess.run(["open", "-R" if path_obj.is_file() else path], check=True)
                 else:
-                    os.startfile(str(resolved))  # nosec B606
-            elif sys.platform == "darwin":
-                import subprocess  # nosec B404
-                if target_file and resolved.is_file():
-                    subprocess.run(["open", "-R", str(resolved)], check=True)  # nosec B603 B607
-                else:
-                    subprocess.run(["open", str(resolved)], check=True)  # nosec B603 B607
-            else:
-                import subprocess  # nosec B404
-                subprocess.run(["xdg-open", str(resolved if resolved.is_dir() else resolved.parent)], check=True)  # nosec B603 B607
-            return FolderOpenResponse(opened=True, path=str(resolved))
+                    import subprocess  # nosec B404
+                    dest = path if path_obj.is_dir() else str(path_obj.parent)
+                    subprocess.run(["xdg-open", dest], check=True)
+                return FolderOpenResponse(status="ok", opened=True, path=path)
+
+            # Fallback to parent directory if file was moved
+            if target_file:
+                parent_obj = path_obj.parent
+                if parent_obj.exists():
+                    parent = str(parent_obj)
+                    if sys.platform == "win32":
+                        import subprocess  # nosec B404
+                        if hasattr(os, "startfile"):
+                            os.startfile(parent)
+                        else:
+                            subprocess.Popen(f'explorer "{parent}"')
+                    elif sys.platform == "darwin":
+                        import subprocess  # nosec B404
+                        subprocess.run(["open", parent], check=True)
+                    else:
+                        import subprocess  # nosec B404
+                        subprocess.run(["xdg-open", parent], check=True)
+                    return FolderOpenResponse(status="ok", opened=True, path=parent)
+
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File or folder not found")
+        except HTTPException:
+            raise
         except Exception as exc:
-            logger.error("Failed opening folder/file %s: %s", resolved, exc)
+            logger.error("Failed opening folder/file %s: %s", path, exc)
             raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
 
     # --------------------------------------------------------------------------

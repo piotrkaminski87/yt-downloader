@@ -65,11 +65,16 @@ export const DownloadItemCard: React.FC<DownloadItemCardProps> = ({
     eta_seconds,
     error_message,
     output_path,
+    file_path,
+    filePath,
+    destinationPath,
+    target_dir,
   } = task;
 
-  const handleOpenFolder = () => {
-    if (output_path) {
-      api.openFolder(output_path, true);
+  const handleOpenFolder = (targetPath?: string | null) => {
+    const pathToOpen = targetPath || file_path || output_path || filePath || destinationPath || target_dir;
+    if (pathToOpen) {
+      api.openFolder(pathToOpen, true);
     }
   };
 
@@ -168,14 +173,15 @@ export const DownloadItemCard: React.FC<DownloadItemCardProps> = ({
 
         {/* Action Buttons */}
         <div className="flex items-center gap-1 shrink-0">
-          {status === 'completed' && output_path && (
+          {status === 'completed' && (
             <button
               type="button"
-              onClick={handleOpenFolder}
-              title={t('taskCard.openFolder')}
-              className="p-1.5 glass-pill hover:bg-emerald-100 dark:hover:bg-emerald-500/20 text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 rounded-lg transition-all shadow-sm active:scale-95"
+              onClick={() => handleOpenFolder(file_path || output_path || filePath || destinationPath)}
+              className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800/60 rounded-lg transition-colors"
+              title={t('taskCard.openFolder') || 'Pokaż w folderze'}
+              aria-label="Pokaż w folderze"
             >
-              <FolderOpen className="w-3.5 h-3.5" />
+              <FolderOpen className="w-4 h-4" />
             </button>
           )}
 

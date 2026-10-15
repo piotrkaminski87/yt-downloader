@@ -295,15 +295,17 @@ export const api = {
     }
 
     try {
-      const body = isFile ? { file_path: folderOrFilePath } : { path: folderOrFilePath };
-      const res = await request<{ opened: boolean; path: string }>(
+      const body = isFile
+        ? { file_path: folderOrFilePath, path: folderOrFilePath }
+        : { path: folderOrFilePath, file_path: folderOrFilePath };
+      const res = await request<{ status?: string; opened?: boolean; path?: string }>(
         '/api/open-folder',
         {
           method: 'POST',
           body: JSON.stringify(body),
         }
       );
-      return Boolean(res?.opened);
+      return Boolean(res?.opened || res?.status === 'ok');
     } catch (err) {
       console.warn('REST open-folder failed:', err);
       return false;

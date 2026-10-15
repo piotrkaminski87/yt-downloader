@@ -31,6 +31,9 @@ export interface TaskProgress {
   eta_seconds?: number | null;
   error_message?: string | null;
   output_path?: string | null;
+  file_path?: string | null;
+  filePath?: string | null;
+  destinationPath?: string | null;
   target_dir?: string | null;
   split_chapters?: boolean;
   folder_template?: FolderOrganizationTemplate;
