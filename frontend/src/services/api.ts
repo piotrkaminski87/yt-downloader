@@ -144,17 +144,47 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     headers.set('X-App-Token', token);
   }
 
-  const response = await fetch(url, {
-    ...options,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers,
+    });
+  } catch (err: any) {
+    // If direct fetch to backend failed on dev server, try fallback to Vite proxy relative path
+    if (typeof window !== 'undefined' && window.location.port === '5173' && baseUrl) {
+      try {
+        const proxyRes = await fetch(endpoint, {
+          ...options,
+          headers,
+        });
+        if (!proxyRes.ok) {
+          let errDetail = `Request failed with status ${proxyRes.status}`;
+          try {
+            const errJson = await proxyRes.json();
+            if (errJson.detail) {
+              errDetail = typeof errJson.detail === 'string' ? errJson.detail : JSON.stringify(errJson.detail);
+            }
+          } catch {}
+          throw new Error(errDetail);
+        }
+        return (await proxyRes.json()) as T;
+      } catch (proxyErr: any) {
+        if (proxyErr?.message && !proxyErr.message.includes('Failed to fetch')) {
+          throw proxyErr;
+        }
+      }
+    }
+    const message = err?.message || 'Network request failed';
+    throw new Error(message);
+  }
 
   if (!response.ok) {
     let errorDetail = `Request failed with status ${response.status}`;
     try {
       const errJson = await response.json();
       if (errJson.detail) {
-        errorDetail = errJson.detail;
+        errorDetail = typeof errJson.detail === 'string' ? errJson.detail : JSON.stringify(errJson.detail);
       }
     } catch {
       // Non-JSON error response
@@ -330,26 +360,29 @@ export const api = {
    * Fetch active application settings (optionally mask sensitive credentials).
    */
   async getSettings(maskSensitive: boolean = false): Promise<AppSettings> {
-    return request<AppSettings>(`/api/settings?mask_sensitive=${maskSensitive}`);
+    const res = await request<any>(`/api/settings?mask_sensitive=${maskSensitive}`);
+    return (res?.settings || res) as AppSettings;
   },
 
   /**
    * Update application settings (encrypted at rest via Windows DPAPI).
    */
   async updateSettings(data: UpdateAppSettingsRequest): Promise<AppSettings> {
-    return request<AppSettings>('/api/settings', {
+    const res = await request<any>('/api/settings', {
       method: 'PATCH',
       body: JSON.stringify(data),
     });
+    return (res?.settings || res) as AppSettings;
   },
 
   /**
    * Reset application settings to factory defaults.
    */
   async resetSettings(): Promise<AppSettings> {
-    return request<AppSettings>('/api/settings/reset', {
+    const res = await request<any>('/api/settings/reset', {
       method: 'POST',
     });
+    return (res?.settings || res) as AppSettings;
   },
 
   /**

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Clipboard, Inbox, Layers, Sliders } from 'lucide-react';
+import { Clipboard, Inbox, Layers } from 'lucide-react';
 import { BulkUrlInput } from './components/BulkUrlInput';
 import { DownloadItemCard } from './components/DownloadItemCard';
 import { Header } from './components/Header';
@@ -99,14 +99,6 @@ export const App: React.FC = () => {
             >
               <Clipboard className="w-3.5 h-3.5" />
               <span>{t('hero.pasteAction')}</span>
-            </button>
-
-            <button
-              onClick={() => setIsSettingsOpen(true)}
-              className="glass-pill hover:bg-slate-200 dark:hover:bg-white/[0.08] inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all duration-300 active:scale-95 shadow-sm"
-            >
-              <Sliders className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span>{t('hero.preferencesAction')}</span>
             </button>
           </div>
         </section>

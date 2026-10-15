@@ -142,9 +142,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         onSettingsSaved(updated);
       }
     } catch (err: any) {
+      const errMsg = err?.message || (typeof err === 'string' ? err : JSON.stringify(err));
       setStatusMessage({
         type: 'error',
-        text: t('settings.saveError', { error: err.message || err }),
+        text: t('settings.saveError', { error: errMsg }),
       });
     } finally {
       setIsSaving(false);

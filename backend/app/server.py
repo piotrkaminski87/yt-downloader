@@ -450,10 +450,11 @@ def create_app(
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.CORS_ALLOWED_ORIGINS,
+        allow_origin_regex=r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$",
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-        allow_headers=["X-App-Token", "Content-Type", "Authorization", "Accept", "Origin"],
-        expose_headers=["X-App-Token"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["*"],
+        expose_headers=["*"],
         max_age=600,
     )
 
@@ -921,34 +922,51 @@ def create_app(
     async def get_app_settings(mask_sensitive: bool = False) -> AppSettings:
         """Fetch active application settings (with optional credential masking)."""
         data = settings_manager.get_all(mask_sensitive=mask_sensitive)
+        data["status"] = "ok"
+        data["settings"] = {k: v for k, v in data.items() if k not in ("status", "settings")}
         return AppSettings(**data)
 
     @app.patch("/api/settings", response_model=AppSettings)
     @app.patch("/api/v1/settings", response_model=AppSettings)
+    @app.post("/api/settings", response_model=AppSettings)
+    @app.post("/api/v1/settings", response_model=AppSettings)
     async def update_app_settings(payload: UpdateAppSettingsRequest) -> AppSettings:
         """Update encrypted settings at rest using Windows DPAPI (ASVS V6.2 & V8.3)."""
-        updates = payload.model_dump(exclude_unset=True)
+        try:
+            updates = payload.model_dump(exclude_unset=True)
 
-        if "default_download_dir" in updates and updates["default_download_dir"]:
-            try:
-                validate_download_directory(updates["default_download_dir"])
-            except PathTraversalError as err:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Invalid default download directory: {err}",
-                ) from err
+            if "default_download_dir" in updates and updates["default_download_dir"]:
+                try:
+                    validate_download_directory(updates["default_download_dir"])
+                except PathTraversalError as err:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Invalid default download directory: {err}",
+                    ) from err
 
-        if "rate_limit_kbps" in updates:
-            task_manager.set_global_rate_limit(updates["rate_limit_kbps"])
+            if "rate_limit_kbps" in updates:
+                task_manager.set_global_rate_limit(updates["rate_limit_kbps"])
 
-        updated_data = settings_manager.update(updates)
-        return AppSettings(**updated_data)
+            updated_data = settings_manager.update(updates)
+            updated_data["status"] = "ok"
+            updated_data["settings"] = {k: v for k, v in updated_data.items() if k not in ("status", "settings")}
+            return AppSettings(**updated_data)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.error("Failed updating settings: %s", exc, exc_info=True)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed updating settings: {exc}",
+            ) from exc
 
     @app.post("/api/settings/reset", response_model=AppSettings)
     @app.post("/api/v1/settings/reset", response_model=AppSettings)
     async def reset_app_settings() -> AppSettings:
         """Reset all configuration settings to factory defaults."""
         data = settings_manager.reset_to_defaults()
+        data["status"] = "ok"
+        data["settings"] = {k: v for k, v in data.items() if k not in ("status", "settings")}
         return AppSettings(**data)
 
 

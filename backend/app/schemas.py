@@ -445,6 +445,14 @@ class AppSettings(BaseModel):
         ge=0,
         description="Default global bandwidth limit in KB/s (None for unlimited)",
     )
+    status: Optional[str] = Field(
+        default="ok",
+        description="Status indicator",
+    )
+    settings: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Nested application settings object",
+    )
 
     @field_validator("proxy_url")
     @classmethod

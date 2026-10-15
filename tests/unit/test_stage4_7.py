@@ -318,6 +318,27 @@ class TestSettingsApiEndpoints:
         assert data["folder_template"] == "by_uploader"
         assert data["default_mode"] == "video"
         assert data["rate_limit_kbps"] == 2048
+        assert data["status"] == "ok"
+        assert isinstance(data.get("settings"), dict)
+        assert data["settings"]["proxy_url"] == "socks5://127.0.0.1:1080"
+
+        # Verify POST /api/settings alias
+        post_res = client.post("/api/settings", json={"default_mode": "mp3"}, headers=headers)
+        assert post_res.status_code == 200
+        assert post_res.json()["default_mode"] == "mp3"
+        assert post_res.json()["status"] == "ok"
+
+        # Verify OPTIONS CORS preflight for PATCH
+        opt_res = client.options(
+            "/api/settings",
+            headers={
+                "Origin": "http://localhost:5173",
+                "Access-Control-Request-Method": "PATCH",
+                "Access-Control-Request-Headers": "X-App-Token, Content-Type",
+            },
+        )
+        assert opt_res.status_code == 200
+        assert "PATCH" in opt_res.headers.get("access-control-allow-methods", "")
 
         # Verify GET returns updated settings
         get_res = client.get("/api/settings", headers=headers)
