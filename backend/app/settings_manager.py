@@ -47,6 +47,8 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "rate_limit_kbps": None,
     "minimize_to_tray": True,
     "enable_clipboard_monitor": True,
+    "max_concurrent_downloads": 2,
+    "post_queue_action": "none",
 }
 
 

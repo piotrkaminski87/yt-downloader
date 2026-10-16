@@ -77,3 +77,4 @@ def send_completion_notification(title: str, file_path: str) -> None:
         logger.info("Delivered PowerShell fallback toast notification: %s", clean_title)
     except Exception as ps_err:
         logger.warning("Failed triggering toast notification fallback: %s", ps_err)
+

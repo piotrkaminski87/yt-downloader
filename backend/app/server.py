@@ -54,6 +54,8 @@ from backend.app.schemas import (
     TaskCancelResponse,
     TaskListResponse,
     TaskProgress,
+    PowerActionRequest,
+    PowerActionResponse,
     UpdateAppSettingsRequest,
     VideoQuality,
 )
@@ -342,6 +344,11 @@ def set_active_webview_window(window: Any) -> None:
     _active_webview_window = window
 
 
+def get_active_webview_window() -> Any:
+    """Return the active PyWebView window reference."""
+    return _active_webview_window
+
+
 def prompt_folder_dialog(initial_dir: Optional[str] = None) -> Optional[str]:
     """Open safe STA-isolated Windows Forms directory chooser dialog (OWASP ASVS V12)."""
     import subprocess  # nosec B404
@@ -423,6 +430,16 @@ def create_app(
                 logger.debug("Background startup update check note: %s", err)
 
         asyncio.create_task(background_update_check())
+
+        # Synchronize queue manager concurrency and post-queue action from settings
+        try:
+            persisted = settings_manager.get_all()
+            if "max_concurrent_downloads" in persisted and persisted["max_concurrent_downloads"] is not None:
+                task_manager.set_max_concurrent_downloads(persisted["max_concurrent_downloads"])
+            if "post_queue_action" in persisted and persisted["post_queue_action"] is not None:
+                task_manager.set_post_queue_action(persisted["post_queue_action"])
+        except Exception as err:
+            logger.debug("Queue manager settings sync note: %s", err)
 
         yield
         task_manager.shutdown()
@@ -919,6 +936,30 @@ def create_app(
         )
         return TaskCancelResponse(task_id=task_id, cancelled=cancelled, message=msg)
 
+    @app.post("/api/tasks/{task_id}/pause", response_model=TaskProgress)
+    @app.post("/api/v1/tasks/{task_id}/pause", response_model=TaskProgress)
+    async def pause_download_task(task_id: str) -> TaskProgress:
+        """Pause an active or queued download task while preserving partial chunks."""
+        task = task_manager.pause_task(task_id)
+        if not task:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Task '{task_id}' not found.",
+            )
+        return task
+
+    @app.post("/api/tasks/{task_id}/resume", response_model=TaskProgress)
+    @app.post("/api/v1/tasks/{task_id}/resume", response_model=TaskProgress)
+    async def resume_download_task(task_id: str) -> TaskProgress:
+        """Resume a paused download task seamlessly from existing .part files."""
+        task = task_manager.resume_task(task_id)
+        if not task:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Task '{task_id}' not found.",
+            )
+        return task
+
     # --------------------------------------------------------------------------
     # REST Endpoints - Bandwidth Throttling (ASVS V14)
     # --------------------------------------------------------------------------
@@ -953,6 +994,8 @@ def create_app(
         data = settings_manager.get_all(mask_sensitive=mask_sensitive)
         data["status"] = "ok"
         data["default_format"] = data.get("default_mode", "mp3")
+        data["max_concurrent_downloads"] = task_manager.get_max_concurrent_downloads()
+        data["post_queue_action"] = task_manager.get_post_queue_action()
         data["settings"] = {k: v for k, v in data.items() if k not in ("status", "settings")}
         return AppSettings(**data)
 
@@ -984,9 +1027,17 @@ def create_app(
             if "rate_limit_kbps" in updates:
                 task_manager.set_global_rate_limit(updates["rate_limit_kbps"])
 
+            if "max_concurrent_downloads" in updates and updates["max_concurrent_downloads"] is not None:
+                task_manager.set_max_concurrent_downloads(updates["max_concurrent_downloads"])
+
+            if "post_queue_action" in updates and updates["post_queue_action"] is not None:
+                task_manager.set_post_queue_action(updates["post_queue_action"])
+
             updated_data = settings_manager.update(updates)
             updated_data["status"] = "ok"
             updated_data["default_format"] = updated_data.get("default_mode", "mp3")
+            updated_data["max_concurrent_downloads"] = task_manager.get_max_concurrent_downloads()
+            updated_data["post_queue_action"] = task_manager.get_post_queue_action()
             updated_data["settings"] = {k: v for k, v in updated_data.items() if k not in ("status", "settings")}
             return AppSettings(**updated_data)
         except HTTPException:
@@ -1005,8 +1056,39 @@ def create_app(
         data = settings_manager.reset_to_defaults()
         data["status"] = "ok"
         data["default_format"] = data.get("default_mode", "mp3")
+        task_manager.set_max_concurrent_downloads(data.get("max_concurrent_downloads", 2))
+        task_manager.set_post_queue_action(data.get("post_queue_action", "none"))
+        data["max_concurrent_downloads"] = task_manager.get_max_concurrent_downloads()
+        data["post_queue_action"] = task_manager.get_post_queue_action()
         data["settings"] = {k: v for k, v in data.items() if k not in ("status", "settings")}
         return AppSettings(**data)
+
+    # --------------------------------------------------------------------------
+    # REST Endpoints - Power Management & Post-Queue System Actions
+    # --------------------------------------------------------------------------
+
+    @app.get("/api/power/action", response_model=PowerActionResponse)
+    @app.get("/api/v1/power/action", response_model=PowerActionResponse)
+    async def get_power_action_endpoint() -> PowerActionResponse:
+        """Get current configured post-queue power action."""
+        action = task_manager.get_post_queue_action()
+        return PowerActionResponse(action=action, status="ok")
+
+    @app.post("/api/power/action", response_model=PowerActionResponse)
+    @app.post("/api/v1/power/action", response_model=PowerActionResponse)
+    async def set_power_action_endpoint(payload: PowerActionRequest) -> PowerActionResponse:
+        """Set post-queue power action (none, quit, sleep, shutdown)."""
+        clean_action = task_manager.set_post_queue_action(payload.action)
+        settings_manager.update({"post_queue_action": clean_action})
+        return PowerActionResponse(action=clean_action, status="ok")
+
+    @app.post("/api/power/abort")
+    @app.post("/api/v1/power/abort")
+    async def abort_power_action_endpoint() -> Dict[str, Any]:
+        """Abort a pending scheduled Windows shutdown."""
+        from backend.app.power import abort_shutdown
+        aborted = abort_shutdown()
+        return {"aborted": aborted, "status": "ok"}
 
 
     # --------------------------------------------------------------------------

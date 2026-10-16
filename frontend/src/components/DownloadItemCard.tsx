@@ -5,6 +5,8 @@ import {
   Clock,
   FolderOpen,
   Music,
+  Pause,
+  Play,
   RefreshCw,
   Trash2,
   Video,
@@ -20,6 +22,8 @@ interface DownloadItemCardProps {
   onCancel: (taskId: string) => void;
   onRetry: (taskId: string) => void;
   onRemove: (taskId: string) => void;
+  onPause?: (taskId: string) => void;
+  onResume?: (taskId: string) => void;
 }
 
 function formatBytes(bytes?: number | null): string {
@@ -46,6 +50,8 @@ export const DownloadItemCard: React.FC<DownloadItemCardProps> = ({
   onCancel,
   onRetry,
   onRemove,
+  onPause,
+  onResume,
 }) => {
   const { t } = useTranslation();
 
@@ -120,6 +126,14 @@ export const DownloadItemCard: React.FC<DownloadItemCardProps> = ({
       </span>
     );
     progressBarGradient = 'from-rose-500 to-red-600';
+  } else if (status === 'paused') {
+    statusBadge = (
+      <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
+        <Pause className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+        <span>{t('taskCard.statusPaused') || 'Wstrzymano'}</span>
+      </span>
+    );
+    progressBarGradient = 'from-amber-400 to-amber-600';
   } else if (status === 'cancelled') {
     statusBadge = (
       <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/[0.04] text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-white/10">
@@ -196,7 +210,31 @@ export const DownloadItemCard: React.FC<DownloadItemCardProps> = ({
             </button>
           )}
 
-          {['queued', 'downloading', 'compressing_mp3'].includes(status) ? (
+          {/* Pause Button for Active Downloads */}
+          {['downloading', 'compressing_mp3'].includes(status) && onPause && (
+            <button
+              type="button"
+              onClick={() => onPause(task_id)}
+              title={t('taskCard.pause') || 'Wstrzymaj'}
+              className="p-1.5 glass-pill hover:bg-amber-100 dark:hover:bg-amber-500/20 text-slate-500 dark:text-slate-400 hover:text-amber-700 dark:hover:text-amber-300 rounded-lg transition-all shadow-sm active:scale-95"
+            >
+              <Pause className="w-3.5 h-3.5" />
+            </button>
+          )}
+
+          {/* Resume Button for Paused Downloads */}
+          {status === 'paused' && onResume && (
+            <button
+              type="button"
+              onClick={() => onResume(task_id)}
+              title={t('taskCard.resume') || 'Wznów'}
+              className="p-1.5 glass-pill hover:bg-emerald-100 dark:hover:bg-emerald-500/20 text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 rounded-lg transition-all shadow-sm active:scale-95"
+            >
+              <Play className="w-3.5 h-3.5" />
+            </button>
+          )}
+
+          {['queued', 'downloading', 'compressing_mp3', 'paused'].includes(status) ? (
             <button
               type="button"
               onClick={() => onCancel(task_id)}
@@ -226,6 +264,12 @@ export const DownloadItemCard: React.FC<DownloadItemCardProps> = ({
               <span>
                 {formatBytes(downloaded_bytes)}
                 {total_bytes ? ` / ${formatBytes(total_bytes)}` : ''}
+              </span>
+            )}
+            {status === 'paused' && (
+              <span className="text-amber-600 dark:text-amber-400">
+                {t('taskCard.statusPaused') || 'Wstrzymano'} ({formatBytes(downloaded_bytes)}
+                {total_bytes ? ` / ${formatBytes(total_bytes)}` : ''})
               </span>
             )}
             {status === 'compressing_mp3' && (

@@ -16,6 +16,7 @@ import {
   Filter,
   ArrowRight,
   SlidersHorizontal,
+  Power,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useTranslation } from '../hooks/useTranslation';
@@ -73,6 +74,7 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
   const [splitChapters, setSplitChapters] = useState<boolean>(false);
   const [folderTemplate, setFolderTemplate] = useState<FolderOrganizationTemplate>('flat');
   const [bandwidthLimit, setBandwidthLimit] = useState<number | null>(null);
+  const [postQueueAction, setPostQueueAction] = useState<string>('none');
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
 
   // Disk Space Guard
@@ -132,6 +134,9 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
         }
         if (s.split_chapters !== undefined) {
           setSplitChapters(s.split_chapters);
+        }
+        if (s.post_queue_action) {
+          setPostQueueAction(s.post_queue_action);
         }
       } catch (err) {
         console.debug('Failed loading initial settings in BulkUrlInput:', err);
@@ -558,8 +563,8 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
 
         {showAdvanced && (
           <div className="mt-3 p-4 rounded-2xl border border-slate-200 dark:border-white/[0.06] bg-slate-50/50 dark:bg-white/[0.015] backdrop-blur-md space-y-4 animate-in fade-in duration-200">
-            {/* Subfolders & Throttling */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Subfolders, Throttling & Post-Queue System Actions */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5 flex items-center gap-1.5">
                   <FolderTree className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
@@ -598,6 +603,31 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
                   <option value="10240">{t('bulkInput.limit10MB')}</option>
                   <option value="5120">{t('bulkInput.limit5MB')}</option>
                   <option value="2048">{t('bulkInput.limit2MB')}</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5 flex items-center gap-1.5">
+                  <Power className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                  <span>{t('settings.postQueueAction')}</span>
+                </label>
+                <select
+                  value={postQueueAction}
+                  onChange={async (e) => {
+                    const act = e.target.value;
+                    setPostQueueAction(act);
+                    try {
+                      await api.setPowerAction(act);
+                    } catch (err) {
+                      console.warn('Failed updating power action:', err);
+                    }
+                  }}
+                  className="w-full bg-white dark:bg-[#030712]/80 border border-slate-200 dark:border-white/[0.08] text-slate-800 dark:text-slate-200 text-xs rounded-xl p-2.5 focus:outline-none focus:border-blue-500/60"
+                >
+                  <option value="none">{t('settings.powerActionNone')}</option>
+                  <option value="quit">{t('settings.powerActionQuit')}</option>
+                  <option value="sleep">{t('settings.powerActionSleep')}</option>
+                  <option value="shutdown">{t('settings.powerActionShutdown')}</option>
                 </select>
               </div>
             </div>

@@ -2,6 +2,7 @@ export type TaskStatus =
   | 'queued'
   | 'downloading'
   | 'compressing_mp3'
+  | 'paused'
   | 'completed'
   | 'error'
   | 'cancelled';
@@ -141,6 +142,15 @@ export interface AppSettings {
   rate_limit_kbps?: number | null;
   minimize_to_tray?: boolean;
   enable_clipboard_monitor?: boolean;
+  max_concurrent_downloads?: number;
+  post_queue_action?: string;
+}
+
+export type PowerActionType = 'none' | 'quit' | 'sleep' | 'shutdown';
+
+export interface PowerActionResponse {
+  action: PowerActionType | string;
+  status: string;
 }
 
 export interface UpdateAppSettingsRequest {
@@ -158,6 +168,8 @@ export interface UpdateAppSettingsRequest {
   rate_limit_kbps?: number | null;
   minimize_to_tray?: boolean;
   enable_clipboard_monitor?: boolean;
+  max_concurrent_downloads?: number;
+  post_queue_action?: string;
 }
 
 export interface UpdateCheckResult {

@@ -21,6 +21,8 @@ export const App: React.FC = () => {
     cancelTask,
     cancelAll,
     retryTask,
+    pauseTask,
+    resumeTask,
     removeTaskFromView,
   } = useDownloadManager();
 
@@ -185,6 +187,8 @@ export const App: React.FC = () => {
                   onCancel={cancelTask}
                   onRetry={retryTask}
                   onRemove={removeTaskFromView}
+                  onPause={pauseTask}
+                  onResume={resumeTask}
                 />
               ))}
             </div>

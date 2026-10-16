@@ -98,19 +98,27 @@ def get_js_runtime_config() -> Dict[str, Any]:
     }
 
 
+from backend.app.queue_manager import QueueManager, DEFAULT_CONCURRENCY, MIN_CONCURRENCY, MAX_CONCURRENCY
+
+
 class DownloadCancelledException(Exception):
     """Raised when a download task is cancelled by the user."""
 
 
-class TaskManager:
+class DownloadPausedException(Exception):
+    """Raised when a download task is paused by the user."""
+
+
+class TaskManager(QueueManager):
     """Thread-safe queue manager and concurrent execution engine for YouTube downloads."""
 
     def __init__(
         self,
-        max_concurrent_downloads: int = 3,
+        max_concurrent_downloads: int = DEFAULT_CONCURRENCY,
         allowed_roots: Optional[Sequence[Path | str]] = None,
     ) -> None:
-        self._max_workers = max_concurrent_downloads
+        super().__init__(max_concurrent=max_concurrent_downloads)
+        self._max_workers = 32
         self._allowed_roots = list(allowed_roots) if allowed_roots is not None else None
         self._executor = ThreadPoolExecutor(
             max_workers=self._max_workers,
@@ -118,6 +126,9 @@ class TaskManager:
         )
         self._tasks: Dict[str, TaskProgress] = {}
         self._cancel_events: Dict[str, threading.Event] = {}
+        self._pause_events: Dict[str, threading.Event] = {}
+        self._task_requests: Dict[str, CreateDownloadTaskRequest] = {}
+        self._task_dirs: Dict[str, Path] = {}
         self._temp_files: Dict[str, List[Path]] = {}
         self._lock = threading.RLock()
         self._last_broadcast_time: Dict[str, float] = {}
@@ -165,7 +176,7 @@ class TaskManager:
             t for t in tasks if t.status in {TaskStatus.DOWNLOADING, TaskStatus.COMPRESSING_MP3}
         ]
         active_files = len(active_tasks)
-        queued_files = sum(1 for t in tasks if t.status == TaskStatus.QUEUED)
+        queued_files = sum(1 for t in tasks if t.status in {TaskStatus.QUEUED, TaskStatus.PAUSED})
 
         # Average progress across non-cancelled tasks
         non_cancelled = [t for t in tasks if t.status != TaskStatus.CANCELLED]
@@ -220,6 +231,15 @@ class TaskManager:
 
         if event_type == "task_completed":
             self._trigger_completion_notification(task)
+
+        # Post-queue power management check
+        self.check_and_trigger_post_queue(
+            total_files=gp.total_files,
+            active_files=gp.active_files,
+            queued_files=gp.queued_files,
+            completed_files=gp.completed_files,
+            failed_files=gp.failed_files,
+        )
 
     def _trigger_completion_notification(self, task: TaskProgress) -> None:
         """Trigger native Windows toast notification upon task completion."""
@@ -309,19 +329,107 @@ class TaskManager:
             )
             resolved_dir.mkdir(parents=True, exist_ok=True)
 
+            pause_event = threading.Event()
+            self._pause_events[task_id] = pause_event
+            self._task_requests[task_id] = req
+            self._task_dirs[task_id] = resolved_dir
+
             task_copy = task.model_copy()
 
         self._broadcast_event("task_update", task_copy)
 
         self._executor.submit(
-            self._execute_download,
+            self._worker_wrapper,
             task_id=task_id,
             request=req,
             output_dir=resolved_dir,
             cancel_event=cancel_event,
+            pause_event=pause_event,
         )
 
         logger.info("Retried and re-enqueued task %s (%s)", task_id, task.url)
+        return task_copy
+
+    def pause_task(self, task_id: str) -> Optional[TaskProgress]:
+        """Gracefully pause an active or queued download task preserving .part chunks."""
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if not task:
+                return None
+
+            if task.status in {TaskStatus.COMPLETED, TaskStatus.ERROR, TaskStatus.CANCELLED}:
+                return None
+
+            if task.status == TaskStatus.PAUSED:
+                return task.model_copy()
+
+            pause_event = self._pause_events.setdefault(task_id, threading.Event())
+            pause_event.set()
+
+            task.status = TaskStatus.PAUSED
+            task.speed_bps = 0.0
+            task.eta_seconds = None
+            task.updated_at = time.time()
+            task_copy = task.model_copy()
+
+        logger.info("Task %s flagged for pause", task_id)
+        self._broadcast_event("task_update", task_copy)
+        return task_copy
+
+    def resume_task(self, task_id: str) -> Optional[TaskProgress]:
+        """Resume a paused download task from existing .part files."""
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if not task:
+                return None
+
+            if task.status != TaskStatus.PAUSED:
+                return task.model_copy()
+
+            req = self._task_requests.get(task_id)
+            if not req:
+                req = CreateDownloadTaskRequest(
+                    url=task.url,
+                    mode=task.mode,
+                    video_quality=task.video_quality,
+                    audio_bitrate=task.audio_bitrate,
+                    target_dir=task.target_dir,
+                    embed_metadata=task.embed_metadata,
+                    normalize_audio=task.normalize_audio,
+                    remove_sponsors=task.remove_sponsors,
+                    split_chapters=task.split_chapters,
+                    folder_template=task.folder_template,
+                    rate_limit_kbps=task.rate_limit_kbps,
+                )
+                self._task_requests[task_id] = req
+
+            resolved_dir = self._task_dirs.get(task_id)
+            if not resolved_dir:
+                resolved_dir = Path(task.target_dir or str(settings.default_download_dir))
+                self._task_dirs[task_id] = resolved_dir
+
+            pause_event = self._pause_events.setdefault(task_id, threading.Event())
+            pause_event.clear()
+            cancel_event = threading.Event()
+            self._cancel_events[task_id] = cancel_event
+
+            task.status = TaskStatus.QUEUED
+            task.speed_bps = None
+            task.eta_seconds = None
+            task.updated_at = time.time()
+            task_copy = task.model_copy()
+
+        self._broadcast_event("task_update", task_copy)
+
+        self._executor.submit(
+            self._worker_wrapper,
+            task_id=task_id,
+            request=req,
+            output_dir=resolved_dir,
+            cancel_event=cancel_event,
+            pause_event=pause_event,
+        )
+        logger.info("Resumed task %s (%s)", task_id, task.url)
         return task_copy
 
     def enqueue_task(self, request: CreateDownloadTaskRequest) -> TaskProgress:
@@ -361,27 +469,67 @@ class TaskManager:
         )
 
         cancel_event = threading.Event()
+        pause_event = threading.Event()
 
         with self._lock:
             self._tasks[task_id] = task
+            self._task_requests[task_id] = request
+            self._task_dirs[task_id] = resolved_dir
             self._cancel_events[task_id] = cancel_event
+            self._pause_events[task_id] = pause_event
             self._temp_files[task_id] = []
             self._last_broadcast_time[task_id] = 0.0
 
         # Broadcast initial QUEUED state with global progress
         self._broadcast_event("task_update", task)
 
-        # Submit to bounded thread pool
+        # Submit to bounded thread pool via concurrency worker wrapper
         self._executor.submit(
-            self._execute_download,
+            self._worker_wrapper,
             task_id=task_id,
             request=request,
             output_dir=resolved_dir,
             cancel_event=cancel_event,
+            pause_event=pause_event,
         )
 
         logger.info("Enqueued task %s (%s, %s)", task_id, request.mode.value, request.url)
         return task
+
+    def _worker_wrapper(
+        self,
+        task_id: str,
+        request: CreateDownloadTaskRequest,
+        output_dir: Path,
+        cancel_event: threading.Event,
+        pause_event: Optional[threading.Event] = None,
+    ) -> None:
+        """Concurrency gate acquiring queue semaphore before delegating to yt-dlp execution."""
+        if cancel_event.is_set():
+            self._mark_cancelled(task_id)
+            return
+        if pause_event and pause_event.is_set():
+            self._mark_paused(task_id)
+            return
+
+        self._concurrency_semaphore.acquire()
+        try:
+            if cancel_event.is_set():
+                self._mark_cancelled(task_id)
+                return
+            if pause_event and pause_event.is_set():
+                self._mark_paused(task_id)
+                return
+
+            self._execute_download(
+                task_id=task_id,
+                request=request,
+                output_dir=output_dir,
+                cancel_event=cancel_event,
+                pause_event=pause_event,
+            )
+        finally:
+            self._concurrency_semaphore.release()
 
     def _execute_download(
         self,
@@ -389,10 +537,14 @@ class TaskManager:
         request: CreateDownloadTaskRequest,
         output_dir: Path,
         cancel_event: threading.Event,
+        pause_event: Optional[threading.Event] = None,
     ) -> None:
         """Worker thread entry point executing direct yt-dlp API call."""
         if cancel_event.is_set():
             self._mark_cancelled(task_id)
+            return
+        if pause_event and pause_event.is_set():
+            self._mark_paused(task_id)
             return
 
         # 1. Lower worker CPU priority on Windows to prevent freezing UI
@@ -439,6 +591,7 @@ class TaskManager:
             output_dir=output_dir,
             cancel_event=cancel_event,
             ffmpeg_path=ffmpeg_executable if ffmpeg_executable.exists() else None,
+            pause_event=pause_event,
         )
 
         # Ensure JS runtime config is merged and normalized
@@ -502,6 +655,10 @@ class TaskManager:
             self._cleanup_partial_files(task_id)
             self._mark_cancelled(task_id)
 
+        except DownloadPausedException:
+            logger.info("Download paused for task %s (preserving partial chunks)", task_id)
+            self._mark_paused(task_id)
+
         except DownloadError as err:
             logger.error("yt-dlp download error for task %s: %s", task_id, err, exc_info=False)
             self._cleanup_partial_files(task_id)
@@ -521,6 +678,7 @@ class TaskManager:
         output_dir: Path,
         cancel_event: threading.Event,
         ffmpeg_path: Optional[Path],
+        pause_event: Optional[threading.Event] = None,
     ) -> Dict[str, Any]:
         """Construct secure, hardened yt-dlp parameter dictionary."""
         # Force all downloads to save directly into output_dir without extra subfolders
@@ -549,8 +707,8 @@ class TaskManager:
             "max_sleep_interval": 3,
             "sleep_interval_requests": 1,
             # Progress & Event Hooks
-            "progress_hooks": [lambda d: self._progress_hook(task_id, d, cancel_event, request.mode)],
-            "postprocessor_hooks": [lambda d: self._postprocessor_hook(task_id, d, cancel_event)],
+            "progress_hooks": [lambda d: self._progress_hook(task_id, d, cancel_event, pause_event, request.mode)],
+            "postprocessor_hooks": [lambda d: self._postprocessor_hook(task_id, d, cancel_event, pause_event)],
             # Extractor & HTTP headers for bypassing YouTube 403 Forbidden
             "extractor_args": {
                 "youtube": {
@@ -676,11 +834,14 @@ class TaskManager:
         task_id: str,
         d: Dict[str, Any],
         cancel_event: threading.Event,
-        mode: DownloadMode,
+        pause_event: Optional[threading.Event] = None,
+        mode: DownloadMode = DownloadMode.MP3,
     ) -> None:
         """Callback invoked by yt-dlp as data chunks are received."""
         if cancel_event.is_set():
             raise DownloadCancelledException("User requested cancellation.")
+        if pause_event and pause_event.is_set():
+            raise DownloadPausedException("User requested pause.")
 
         status = d.get("status")
         now = time.time()
@@ -765,10 +926,13 @@ class TaskManager:
         task_id: str,
         d: Dict[str, Any],
         cancel_event: threading.Event,
+        pause_event: Optional[threading.Event] = None,
     ) -> None:
         """Callback invoked by yt-dlp post-processors (FFmpeg conversion)."""
         if cancel_event.is_set():
             raise DownloadCancelledException("User requested cancellation.")
+        if pause_event and pause_event.is_set():
+            raise DownloadPausedException("User requested pause.")
 
         status = d.get("status")
         pp = d.get("postprocessor", "")
@@ -799,6 +963,20 @@ class TaskManager:
                 task_copy = task.model_copy()
 
             self._broadcast_event("task_completed", task_copy)
+
+    def _mark_paused(self, task_id: str) -> None:
+        """Mark task as paused preserving partial chunks."""
+        with self._lock:
+            task = self._tasks.get(task_id)
+            if not task or task.status in {TaskStatus.COMPLETED, TaskStatus.ERROR, TaskStatus.CANCELLED}:
+                return
+            task.status = TaskStatus.PAUSED
+            task.speed_bps = 0.0
+            task.eta_seconds = None
+            task.updated_at = time.time()
+            task_copy = task.model_copy()
+
+        self._broadcast_event("task_update", task_copy)
 
     def _update_task_status(self, task_id: str, new_status: TaskStatus) -> None:
         """Update task lifecycle state and broadcast event."""
@@ -903,4 +1081,4 @@ class TaskManager:
 
 
 # Global singleton task manager instance
-task_manager = TaskManager(max_concurrent_downloads=3)
+task_manager = TaskManager(max_concurrent_downloads=DEFAULT_CONCURRENCY)

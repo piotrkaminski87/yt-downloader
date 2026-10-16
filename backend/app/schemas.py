@@ -39,6 +39,7 @@ class TaskStatus(str, Enum):
     COMPLETED = "completed"
     ERROR = "error"
     CANCELLED = "cancelled"
+    PAUSED = "paused"
 
 
 class DownloadMode(str, Enum):
@@ -466,6 +467,16 @@ class AppSettings(BaseModel):
         default=True,
         description="Whether to monitor clipboard for YouTube URLs",
     )
+    max_concurrent_downloads: int = Field(
+        default=2,
+        ge=1,
+        le=5,
+        description="Maximum concurrent active downloads (1 to 5)",
+    )
+    post_queue_action: str = Field(
+        default="none",
+        description="Action to take when download queue finishes (none, quit, sleep, shutdown)",
+    )
     status: Optional[str] = Field(
         default="ok",
         description="Status indicator",
@@ -518,6 +529,8 @@ class UpdateAppSettingsRequest(BaseModel):
     rate_limit_kbps: Optional[int] = None
     minimize_to_tray: Optional[bool] = None
     enable_clipboard_monitor: Optional[bool] = None
+    max_concurrent_downloads: Optional[int] = Field(default=None, ge=1, le=5)
+    post_queue_action: Optional[str] = None
 
     @field_validator("default_mode", mode="before")
     @classmethod
@@ -544,5 +557,17 @@ class UpdateAppSettingsRequest(BaseModel):
         if parsed.scheme.lower() not in {"http", "https", "socks4", "socks5", "socks5h"}:
             raise ValueError(f"Invalid proxy scheme '{parsed.scheme}'. Must be http, https, or socks5.")
         return cleaned
+
+
+class PowerActionRequest(BaseModel):
+    """Payload to configure or trigger a post-queue power action."""
+    action: str = Field(default="none", description="Action name: none, quit, sleep, shutdown")
+
+
+class PowerActionResponse(BaseModel):
+    """Response containing active post-queue power action."""
+    action: str = "none"
+    status: str = "ok"
+
 
 

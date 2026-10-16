@@ -221,6 +221,34 @@ export function useDownloadManager() {
   };
 
   /**
+   * Pause an active download task.
+   */
+  const pauseTask = async (taskId: string) => {
+    try {
+      const paused = await api.pauseTask(taskId);
+      setTasks((prev) =>
+        prev.map((t) => (t.task_id === taskId ? paused : t))
+      );
+    } catch (err) {
+      console.error(`Failed to pause task ${taskId}:`, err);
+    }
+  };
+
+  /**
+   * Resume a paused download task.
+   */
+  const resumeTask = async (taskId: string) => {
+    try {
+      const resumed = await api.resumeTask(taskId);
+      setTasks((prev) =>
+        prev.map((t) => (t.task_id === taskId ? resumed : t))
+      );
+    } catch (err) {
+      console.error(`Failed to resume task ${taskId}:`, err);
+    }
+  };
+
+  /**
    * Remove a completed/failed card from the local view.
    */
   const removeTaskFromView = (taskId: string) => {
@@ -236,6 +264,8 @@ export function useDownloadManager() {
     cancelTask,
     cancelAll,
     retryTask,
+    pauseTask,
+    resumeTask,
     removeTaskFromView,
   };
 }

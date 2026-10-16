@@ -58,6 +58,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [splitChapters, setSplitChapters] = useState<boolean>(false);
   const [minimizeToTray, setMinimizeToTray] = useState<boolean>(true);
   const [enableClipboardMonitor, setEnableClipboardMonitor] = useState<boolean>(true);
+  const [maxConcurrentDownloads, setMaxConcurrentDownloads] = useState<number>(2);
+  const [postQueueAction, setPostQueueAction] = useState<string>('none');
 
   useEffect(() => {
     if (isOpen) {
@@ -88,6 +90,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setSplitChapters(data.split_chapters ?? false);
       setMinimizeToTray(data.minimize_to_tray ?? true);
       setEnableClipboardMonitor(data.enable_clipboard_monitor ?? true);
+      setMaxConcurrentDownloads(data.max_concurrent_downloads || 2);
+      setPostQueueAction(data.post_queue_action || 'none');
     } catch (err: any) {
       setStatusMessage({
         type: 'error',
@@ -139,6 +143,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         split_chapters: splitChapters,
         minimize_to_tray: minimizeToTray,
         enable_clipboard_monitor: enableClipboardMonitor,
+        max_concurrent_downloads: maxConcurrentDownloads,
+        post_queue_action: postQueueAction,
       });
 
       setStatusMessage({
@@ -182,6 +188,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setNormalizeAudio(defs.normalize_audio);
       setRemoveSponsors(defs.remove_sponsors);
       setSplitChapters(defs.split_chapters);
+      setMaxConcurrentDownloads(2);
+      setPostQueueAction('none');
       setStatusMessage({
         type: 'success',
         text: t('settings.saveSuccess'),
@@ -425,6 +433,56 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   />
                   <span>{t('settings.splitChaptersLabel')}</span>
                 </label>
+              </div>
+            </div>
+
+            {/* Queue Concurrency & Post-Queue Power Actions */}
+            <div className="border border-slate-200 dark:border-white/[0.06] rounded-2xl p-4 bg-slate-50/50 dark:bg-white/[0.015] backdrop-blur-md space-y-4">
+              <h4 className="text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                {t('settings.queueAndPower')}
+              </h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                      {t('settings.maxConcurrent')}
+                    </label>
+                    <span className="text-xs font-bold font-mono px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-500/20">
+                      {maxConcurrentDownloads}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min="1"
+                    max="5"
+                    step="1"
+                    value={maxConcurrentDownloads}
+                    onChange={(e) => setMaxConcurrentDownloads(parseInt(e.target.value, 10))}
+                    className="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                  />
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {t('settings.maxConcurrentHelp')}
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                    {t('settings.postQueueAction')}
+                  </label>
+                  <select
+                    value={postQueueAction}
+                    onChange={(e) => setPostQueueAction(e.target.value)}
+                    className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
+                  >
+                    <option value="none">{t('settings.powerActionNone')}</option>
+                    <option value="quit">{t('settings.powerActionQuit')}</option>
+                    <option value="sleep">{t('settings.powerActionSleep')}</option>
+                    <option value="shutdown">{t('settings.powerActionShutdown')}</option>
+                  </select>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {t('settings.postQueueActionHelp')}
+                  </p>
+                </div>
               </div>
             </div>
 

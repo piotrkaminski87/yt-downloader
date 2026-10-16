@@ -8,6 +8,7 @@ import {
   SanitizeUrlsResponse,
   TaskListResponse,
   TaskProgress,
+  PowerActionResponse,
   UpdateAppSettingsRequest,
   UpdateCheckResult,
   UpdateRunResult,
@@ -242,6 +243,24 @@ export const api = {
   },
 
   /**
+   * Pause an active download task preserving chunks.
+   */
+  async pauseTask(taskId: string): Promise<TaskProgress> {
+    return request<TaskProgress>(`/api/tasks/${taskId}/pause`, {
+      method: 'POST',
+    });
+  },
+
+  /**
+   * Resume a paused download task.
+   */
+  async resumeTask(taskId: string): Promise<TaskProgress> {
+    return request<TaskProgress>(`/api/tasks/${taskId}/resume`, {
+      method: 'POST',
+    });
+  },
+
+  /**
    * Native Folder Dialog bridge (PyWebView bridge priority + Local REST fallback).
    */
   async selectFolder(initialPath?: string): Promise<string | null> {
@@ -390,6 +409,32 @@ export const api = {
       method: 'POST',
     });
     return (res?.settings || res) as AppSettings;
+  },
+
+  /**
+   * Fetch configured post-queue power action.
+   */
+  async getPowerAction(): Promise<PowerActionResponse> {
+    return request<PowerActionResponse>('/api/power/action');
+  },
+
+  /**
+   * Update configured post-queue power action.
+   */
+  async setPowerAction(action: string): Promise<PowerActionResponse> {
+    return request<PowerActionResponse>('/api/power/action', {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    });
+  },
+
+  /**
+   * Abort a pending Windows shutdown.
+   */
+  async abortShutdown(): Promise<{ aborted: boolean; status: string }> {
+    return request<{ aborted: boolean; status: string }>('/api/power/abort', {
+      method: 'POST',
+    });
   },
 
   /**
