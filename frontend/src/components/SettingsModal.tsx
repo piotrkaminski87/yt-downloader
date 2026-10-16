@@ -56,6 +56,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [normalizeAudio, setNormalizeAudio] = useState<boolean>(false);
   const [removeSponsors, setRemoveSponsors] = useState<boolean>(false);
   const [splitChapters, setSplitChapters] = useState<boolean>(false);
+  const [minimizeToTray, setMinimizeToTray] = useState<boolean>(true);
+  const [enableClipboardMonitor, setEnableClipboardMonitor] = useState<boolean>(true);
 
   useEffect(() => {
     if (isOpen) {
@@ -84,6 +86,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setNormalizeAudio(data.normalize_audio ?? false);
       setRemoveSponsors(data.remove_sponsors ?? false);
       setSplitChapters(data.split_chapters ?? false);
+      setMinimizeToTray(data.minimize_to_tray ?? true);
+      setEnableClipboardMonitor(data.enable_clipboard_monitor ?? true);
     } catch (err: any) {
       setStatusMessage({
         type: 'error',
@@ -133,6 +137,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         normalize_audio: normalizeAudio,
         remove_sponsors: removeSponsors,
         split_chapters: splitChapters,
+        minimize_to_tray: minimizeToTray,
+        enable_clipboard_monitor: enableClipboardMonitor,
       });
 
       setStatusMessage({
@@ -418,6 +424,39 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="w-4 h-4 rounded border-slate-300 dark:border-white/20 text-blue-600 focus:ring-0"
                   />
                   <span>{t('settings.splitChaptersLabel')}</span>
+                </label>
+              </div>
+            </div>
+
+            {/* Windows System Integration Toggles */}
+            <div className="border border-slate-200 dark:border-white/[0.06] rounded-2xl p-4 bg-slate-50/50 dark:bg-white/[0.015] backdrop-blur-md space-y-3">
+              <h4 className="text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                {t('settings.systemIntegration')}
+              </h4>
+              <div className="space-y-3 text-xs text-slate-700 dark:text-slate-300">
+                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={minimizeToTray}
+                    onChange={(e) => setMinimizeToTray(e.target.checked)}
+                    className="w-4 h-4 mt-0.5 rounded border-slate-300 dark:border-white/20 text-blue-600 focus:ring-0"
+                  />
+                  <div>
+                    <div className="font-medium text-slate-800 dark:text-slate-200">{t('settings.minimizeToTrayLabel')}</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{t('settings.minimizeToTrayHelp')}</div>
+                  </div>
+                </label>
+                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={enableClipboardMonitor}
+                    onChange={(e) => setEnableClipboardMonitor(e.target.checked)}
+                    className="w-4 h-4 mt-0.5 rounded border-slate-300 dark:border-white/20 text-blue-600 focus:ring-0"
+                  />
+                  <div>
+                    <div className="font-medium text-slate-800 dark:text-slate-200">{t('settings.clipboardMonitorLabel')}</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{t('settings.clipboardMonitorHelp')}</div>
+                  </div>
                 </label>
               </div>
             </div>

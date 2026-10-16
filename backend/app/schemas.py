@@ -458,6 +458,14 @@ class AppSettings(BaseModel):
         ge=0,
         description="Default global bandwidth limit in KB/s (None for unlimited)",
     )
+    minimize_to_tray: bool = Field(
+        default=True,
+        description="Whether to minimize to system tray instead of closing",
+    )
+    enable_clipboard_monitor: bool = Field(
+        default=True,
+        description="Whether to monitor clipboard for YouTube URLs",
+    )
     status: Optional[str] = Field(
         default="ok",
         description="Status indicator",
@@ -508,6 +516,8 @@ class UpdateAppSettingsRequest(BaseModel):
     remove_sponsors: Optional[bool] = None
     split_chapters: Optional[bool] = None
     rate_limit_kbps: Optional[int] = None
+    minimize_to_tray: Optional[bool] = None
+    enable_clipboard_monitor: Optional[bool] = None
 
     @field_validator("default_mode", mode="before")
     @classmethod

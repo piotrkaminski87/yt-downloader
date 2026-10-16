@@ -43,11 +43,15 @@ interface BulkUrlInputProps {
     }
   ) => Promise<void>;
   isSubmitting?: boolean;
+  externalUrl?: string | null;
+  onClearExternalUrl?: () => void;
 }
 
 export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
   onDownloadAll,
   isSubmitting = false,
+  externalUrl = null,
+  onClearExternalUrl,
 }) => {
   const { t } = useTranslation();
 
@@ -178,6 +182,22 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
       setIsCleaning(false);
     }
   };
+
+  // Automatically insert detected external URL (e.g. from clipboard auto-detection)
+  useEffect(() => {
+    if (externalUrl && externalUrl.trim()) {
+      const urlToAdd = externalUrl.trim();
+      setInputText((prev) => {
+        const trimmed = prev.trim();
+        const combined = trimmed ? `${trimmed}\n${urlToAdd}` : urlToAdd;
+        cleanInputText(combined);
+        return combined;
+      });
+      if (onClearExternalUrl) {
+        onClearExternalUrl();
+      }
+    }
+  }, [externalUrl, onClearExternalUrl]);
 
   /**
    * Automatic clean on clipboard paste.

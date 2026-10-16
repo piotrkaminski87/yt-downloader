@@ -375,9 +375,118 @@ def bootstrap_server(
 
     window.events.loaded += on_loaded
 
+    # System Tray Integration & Lifecycle Management
+    tray_icon = None
+    is_terminating = False
+
+    def restore_main_window(icon: Any = None, item: Any = None) -> None:
+        """Restore and bring to front the desktop window."""
+        try:
+            window.show()
+            window.restore()
+            if sys.platform == "win32" and hasattr(window, "native") and window.native:
+                try:
+                    import win32gui
+                    hwnd = int(window.native.Handle.ToInt64())
+                    win32gui.ShowWindow(hwnd, 9)  # SW_RESTORE
+                    win32gui.SetForegroundWindow(hwnd)
+                except Exception:
+                    pass
+        except Exception as err:
+            logger.debug("Failed restoring window from tray: %s", err)
+
+    def open_downloads_folder(icon: Any = None, item: Any = None) -> None:
+        """Open default downloads folder in OS native file explorer."""
+        try:
+            from backend.app.settings_manager import settings_manager
+            dl_dir = settings_manager.get_setting("default_download_dir") or str(Path.home() / "Downloads")
+            desktop_api.open_folder(dl_dir)
+        except Exception as err:
+            logger.debug("Failed opening downloads from tray: %s", err)
+
+    def exit_application(icon: Any = None, item: Any = None) -> None:
+        """Completely exit application and teardown tray and window."""
+        nonlocal is_terminating
+        is_terminating = True
+        if tray_icon:
+            try:
+                tray_icon.stop()
+            except Exception:
+                pass
+        try:
+            window.destroy()
+        except Exception:
+            pass
+
+    # Tray initialization (Windows / pystray)
+    try:
+        import pystray
+        from PIL import Image
+        from backend.app.paths import get_bundle_dir
+
+        icon_path = get_bundle_dir() / "assets" / "app_icon.ico"
+        if icon_path.exists():
+            tray_img = Image.open(icon_path)
+        else:
+            tray_img = Image.new("RGBA", (32, 32), color=(37, 99, 235))
+
+        tray_menu = pystray.Menu(
+            pystray.MenuItem("Otwórz", restore_main_window, default=True),
+            pystray.MenuItem("Pobrane pliki", open_downloads_folder),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("Zakończ", exit_application),
+        )
+
+        tray_icon = pystray.Icon(
+            "YouTubeDownloader",
+            tray_img,
+            "YouTube Downloader",
+            menu=tray_menu,
+        )
+        tray_icon.run_detached()
+        logger.info("System tray icon initialized and running detached")
+    except Exception as tray_err:
+        logger.warning("Failed initializing system tray icon: %s", tray_err)
+
+    def on_closing() -> bool:
+        """Handle window close event: minimize to tray if enabled, or exit."""
+        if is_terminating:
+            if tray_icon:
+                try:
+                    tray_icon.stop()
+                except Exception:
+                    pass
+            return True
+
+        try:
+            from backend.app.settings_manager import settings_manager
+            should_minimize = settings_manager.get_setting("minimize_to_tray", True)
+            if should_minimize and tray_icon:
+                logger.info("Minimizing window to system tray instead of closing")
+                window.hide()
+                return False
+        except Exception as exc:
+            logger.debug("Error checking minimize_to_tray setting: %s", exc)
+
+        if tray_icon:
+            try:
+                tray_icon.stop()
+            except Exception:
+                pass
+        return True
+
+    window.events.closing += on_closing
+
     # Start PyWebView native loop (blocks main thread until window is closed)
     logger.info("Starting PyWebView desktop GUI event loop...")
-    webview.start(debug=dev_mode)
+    try:
+        webview.start(debug=dev_mode)
+    finally:
+        if tray_icon:
+            try:
+                tray_icon.stop()
+            except Exception:
+                pass
     logger.info("PyWebView window closed. Exiting application.")
 
 

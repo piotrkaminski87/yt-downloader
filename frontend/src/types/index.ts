@@ -139,6 +139,8 @@ export interface AppSettings {
   remove_sponsors: boolean;
   split_chapters: boolean;
   rate_limit_kbps?: number | null;
+  minimize_to_tray?: boolean;
+  enable_clipboard_monitor?: boolean;
 }
 
 export interface UpdateAppSettingsRequest {
@@ -154,6 +156,8 @@ export interface UpdateAppSettingsRequest {
   remove_sponsors?: boolean;
   split_chapters?: boolean;
   rate_limit_kbps?: number | null;
+  minimize_to_tray?: boolean;
+  enable_clipboard_monitor?: boolean;
 }
 
 export interface UpdateCheckResult {

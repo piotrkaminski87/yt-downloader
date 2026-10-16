@@ -45,6 +45,8 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "remove_sponsors": False,
     "split_chapters": False,
     "rate_limit_kbps": None,
+    "minimize_to_tray": True,
+    "enable_clipboard_monitor": True,
 }
 
 

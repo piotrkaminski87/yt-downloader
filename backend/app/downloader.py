@@ -122,6 +122,7 @@ class TaskManager:
         self._lock = threading.RLock()
         self._last_broadcast_time: Dict[str, float] = {}
         self._global_rate_limit_kbps: Optional[int] = None
+        self._notified_tasks: Set[str] = set()
 
     def set_global_rate_limit(self, limit_kbps: Optional[int]) -> None:
         """Configure runtime global download bandwidth throttling limit in KB/s."""
@@ -216,6 +217,23 @@ class TaskManager:
             taskbar_manager.update_from_global_progress(gp)
         except Exception as exc:
             logger.debug("Taskbar progress update ignored: %s", exc)
+
+        if event_type == "task_completed":
+            self._trigger_completion_notification(task)
+
+    def _trigger_completion_notification(self, task: TaskProgress) -> None:
+        """Trigger native Windows toast notification upon task completion."""
+        with self._lock:
+            if task.task_id in self._notified_tasks:
+                return
+            self._notified_tasks.add(task.task_id)
+
+        try:
+            from backend.app.notifications import send_completion_notification
+            target_path = task.output_path or (str(task.target_dir) if task.target_dir else "")
+            send_completion_notification(title=task.title or "Pobieranie", file_path=target_path)
+        except Exception as notif_err:
+            logger.debug("Failed sending completion notification: %s", notif_err)
 
 
     def cancel_task(self, task_id: str) -> bool:

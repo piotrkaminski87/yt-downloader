@@ -24,6 +24,9 @@ datas = []
 frontend_dist = ROOT_DIR / "frontend" / "dist"
 if frontend_dist.is_dir():
     datas.append((str(frontend_dist), "frontend/dist"))
+assets_dir = ROOT_DIR / "assets"
+if assets_dir.is_dir():
+    datas.append((str(assets_dir), "assets"))
 
 hidden_imports = [
     'uvicorn',
@@ -48,6 +51,10 @@ hidden_imports = [
     'win32crypt',
     'clr_loader',
     'pythonnet',
+    'pystray',
+    'pystray._win32',
+    'windows_toasts',
+    'winrt',
 ]
 
 a = Analysis(
@@ -90,3 +97,4 @@ exe = EXE(
     version='version_info.txt',
     icon='assets/app_icon.ico',
 )
+

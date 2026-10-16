@@ -150,10 +150,21 @@
     "normalizeAudioLabel": "Normalizuj poziom głośności (EBU R128)",
     "removeSponsorsLabel": "Pomiń segmenty sponsorowane (SponsorBlock)",
     "splitChaptersLabel": "Podziel rozdziały na ponumerowane utwory",
+    "systemIntegration": "Integracja z systemem Windows",
+    "minimizeToTrayLabel": "Minimalizuj do zasobnika systemowego zamiast zamykać",
+    "minimizeToTrayHelp": "Kliknięcie przycisku zamykania (X) ukryje okno w zasobniku systemowym obok zegara Windows.",
+    "clipboardMonitorLabel": "Automatyczne wykrywanie linków YouTube w schowku",
+    "clipboardMonitorHelp": "Wykrywa skopiowane linki i proponuje ich wklejenie do pobrania.",
     "resetDefaults": "Przywróć domyślne",
     "saveSettings": "Zapisz ustawienia",
     "saveSuccess": "Ustawienia zostały pomyślnie zapisane",
     "saveError": "Błąd zapisu ustawień: {{error}}"
+  },
+  "clipboard": {
+    "detectedTitle": "Wykryto link w schowku",
+    "detectedPrompt": "Wykryto link YouTube w schowku. Czy chcesz go dodać?",
+    "insert": "Wklej link",
+    "dismiss": "Ignoruj"
   },
   "footer": {
     "techStack": "YouTube Downloader • Python 3.12 + FastAPI + yt-dlp + React 19 + PyWebView"

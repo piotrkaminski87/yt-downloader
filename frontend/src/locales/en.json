@@ -150,10 +150,21 @@
     "normalizeAudioLabel": "Normalize Audio Volume (EBU R128)",
     "removeSponsorsLabel": "Skip Sponsor Segments (SponsorBlock)",
     "splitChaptersLabel": "Split Chapters into Numbered Tracks",
+    "systemIntegration": "Windows System Integration",
+    "minimizeToTrayLabel": "Minimize to system tray instead of closing",
+    "minimizeToTrayHelp": "Clicking the close button (X) will hide the window to the system tray near the clock.",
+    "clipboardMonitorLabel": "Auto-detect YouTube links in clipboard",
+    "clipboardMonitorHelp": "Detects copied YouTube URLs and offers to insert them for downloading.",
     "resetDefaults": "Reset Defaults",
     "saveSettings": "Save Settings",
     "saveSuccess": "Settings saved successfully",
     "saveError": "Failed saving settings: {{error}}"
+  },
+  "clipboard": {
+    "detectedTitle": "Link detected in clipboard",
+    "detectedPrompt": "YouTube URL detected in clipboard. Do you want to insert it?",
+    "insert": "Insert Link",
+    "dismiss": "Dismiss"
   },
   "footer": {
     "techStack": "YouTube Downloader • Python 3.12 + FastAPI + yt-dlp + React 19 + PyWebView"

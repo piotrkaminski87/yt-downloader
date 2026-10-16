@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { Inbox, Layers } from 'lucide-react';
+import { Inbox, Layers, Sparkles, X } from 'lucide-react';
 import { BulkUrlInput } from './components/BulkUrlInput';
 import { DownloadItemCard } from './components/DownloadItemCard';
 import { Header } from './components/Header';
 import { MasterProgressBar } from './components/MasterProgressBar';
 import { SettingsModal } from './components/SettingsModal';
 import { useDownloadManager } from './hooks/useDownloadManager';
+import { useClipboardMonitor } from './hooks/useClipboardMonitor';
 import { useTranslation } from './hooks/useTranslation';
+import { api } from './services/api';
 import { DownloadMode } from './types';
 
 export const App: React.FC = () => {
@@ -24,6 +26,34 @@ export const App: React.FC = () => {
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [insertedUrl, setInsertedUrl] = useState<string | null>(null);
+  const [isClipboardMonitorEnabled, setIsClipboardMonitorEnabled] = useState<boolean>(true);
+
+  React.useEffect(() => {
+    api
+      .getSettings()
+      .then((s) => {
+        if (s.enable_clipboard_monitor !== undefined) {
+          setIsClipboardMonitorEnabled(s.enable_clipboard_monitor);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const queuedUrls = React.useMemo(() => tasks.map((t) => t.url), [tasks]);
+
+  const {
+    detectedUrl,
+    dismiss: dismissClipboard,
+    accept: acceptClipboard,
+  } = useClipboardMonitor({
+    enabled: isClipboardMonitorEnabled,
+    queuedUrls,
+    onDetected: (url) => {
+      setInsertedUrl(url);
+    },
+    autoFill: false,
+  });
 
   React.useEffect(() => {
     // Sanitize address bar immediately if query params present (OWASP ASVS V13 - Token Leakage)
@@ -94,6 +124,8 @@ export const App: React.FC = () => {
           <BulkUrlInput
             onDownloadAll={handleDownloadAll}
             isSubmitting={isSubmitting}
+            externalUrl={insertedUrl}
+            onClearExternalUrl={() => setInsertedUrl(null)}
           />
         </section>
 
@@ -159,6 +191,51 @@ export const App: React.FC = () => {
           )}
         </section>
       </main>
+
+      {/* Subtle Clipboard URL Auto-Detection Floating Prompt */}
+      {detectedUrl && (
+        <aside
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 max-w-sm sm:max-w-md w-[calc(100%-3rem)] transition-all animate-in fade-in slide-in-from-bottom-5 duration-300"
+        >
+          <div className="p-4 rounded-2xl border border-blue-500/30 dark:border-blue-400/20 shadow-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl flex items-start gap-3.5">
+            <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 shrink-0">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div className="flex-1 min-w-0 pr-1">
+              <h4 className="text-xs font-semibold text-slate-900 dark:text-white">
+                {t('clipboard.detectedTitle')}
+              </h4>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5" title={detectedUrl}>
+                {detectedUrl}
+              </p>
+              <div className="flex items-center gap-2 mt-2.5">
+                <button
+                  type="button"
+                  onClick={acceptClipboard}
+                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium shadow-sm transition-colors active:scale-95"
+                >
+                  {t('clipboard.insert')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => dismissClipboard()}
+                  className="px-2.5 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5 text-xs transition-colors"
+                >
+                  {t('clipboard.dismiss')}
+                </button>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => dismissClipboard()}
+              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-lg"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </aside>
+      )}
 
       {/* Settings Modal (DPAPI Encrypted) */}
       <SettingsModal
