@@ -101,3 +101,17 @@
 .dark ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.25);
 }
+
+/* Utilities for scrollbar and transitions */
+.scrollbar-thin {
+  scrollbar-width: thin;
+}
+
+.scrollbar-thumb-slate-800 {
+  scrollbar-color: rgba(30, 41, 59, 0.8) transparent;
+}
+
+.dark .scrollbar-thumb-slate-800 {
+  scrollbar-color: rgba(51, 65, 85, 0.8) transparent;
+}
+

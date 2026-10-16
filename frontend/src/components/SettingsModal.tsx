@@ -10,6 +10,8 @@ import {
   AlertCircle,
   RotateCcw,
   Save,
+  Sliders,
+  Download,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useTranslation } from '../hooks/useTranslation';
@@ -27,6 +29,58 @@ interface SettingsModalProps {
   onSettingsSaved?: (settings: AppSettings) => void;
 }
 
+type SettingsTab = 'downloads' | 'processing' | 'network';
+
+interface ToggleSwitchProps {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label: string;
+  description?: string;
+  disabled?: boolean;
+}
+
+const PillToggleSwitch: React.FC<ToggleSwitchProps> = ({
+  checked,
+  onChange,
+  label,
+  description,
+  disabled,
+}) => {
+  return (
+    <div
+      onClick={() => !disabled && onChange(!checked)}
+      className={`flex items-center justify-between p-3.5 rounded-2xl border transition-all duration-150 select-none ${
+        disabled
+          ? 'opacity-50 cursor-not-allowed bg-slate-100/50 dark:bg-white/[0.01] border-slate-200 dark:border-white/5'
+          : 'cursor-pointer bg-slate-50/70 hover:bg-slate-100 dark:bg-white/[0.02] dark:hover:bg-white/[0.04] border-slate-200 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/15'
+      }`}
+    >
+      <div className="pr-3 min-w-0">
+        <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 tracking-tight">
+          {label}
+        </div>
+        {description && (
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+            {description}
+          </div>
+        )}
+      </div>
+
+      <div
+        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out border-2 border-transparent ${
+          checked ? 'bg-blue-600 dark:bg-blue-500' : 'bg-slate-300 dark:bg-slate-700'
+        }`}
+      >
+        <span
+          className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition duration-200 ease-in-out ${
+            checked ? 'translate-x-4' : 'translate-x-0'
+          }`}
+        />
+      </div>
+    </div>
+  );
+};
+
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   onClose,
@@ -34,6 +88,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const { t } = useTranslation();
 
+  const [activeTab, setActiveTab] = useState<SettingsTab>('downloads');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<{
@@ -210,7 +265,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-[#030712]/80 backdrop-blur-xl animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-[#030712]/80 backdrop-blur-xl animate-in fade-in duration-150">
       <div className="glass-panel rounded-3xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200 dark:border-white/10 relative">
         {/* Subtle Specular Rim */}
         <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-slate-400/20 dark:via-white/20 to-transparent pointer-events-none" />
@@ -235,8 +290,50 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
+        {/* Tab Navigation */}
+        <div className="flex items-center gap-1.5 px-6 pt-3 border-b border-slate-200 dark:border-white/[0.08] bg-slate-50/30 dark:bg-white/[0.01]">
+          <button
+            type="button"
+            onClick={() => setActiveTab('downloads')}
+            className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-t-xl border-b-2 transition-all duration-150 ${
+              activeTab === 'downloads'
+                ? 'border-blue-600 text-blue-600 dark:text-blue-400 bg-white/70 dark:bg-white/[0.04]'
+                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>{t('settings.tabDownloads')}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('processing')}
+            className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-t-xl border-b-2 transition-all duration-150 ${
+              activeTab === 'processing'
+                ? 'border-blue-600 text-blue-600 dark:text-blue-400 bg-white/70 dark:bg-white/[0.04]'
+                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            <Sliders className="w-3.5 h-3.5" />
+            <span>{t('settings.tabProcessing')}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('network')}
+            className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-t-xl border-b-2 transition-all duration-150 ${
+              activeTab === 'network'
+                ? 'border-blue-600 text-blue-600 dark:text-blue-400 bg-white/70 dark:bg-white/[0.04]'
+                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5" />
+            <span>{t('settings.tabNetwork')}</span>
+          </button>
+        </div>
+
         {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6 text-sm">
+        <div className="flex-1 overflow-y-auto p-6 space-y-5 text-sm scrollbar-thin scrollbar-thumb-slate-800">
           {statusMessage && (
             <div
               className={`p-3 rounded-xl border flex items-center gap-2.5 text-xs font-medium ${
@@ -254,197 +351,135 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           )}
 
-          <form onSubmit={handleSave} id="settings-form" className="space-y-5">
-            {/* Proxy URL Configuration */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                <Globe className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                <span>{t('settings.proxyUrl')}</span>
-              </label>
-              <input
-                type="text"
-                value={proxyUrl}
-                onChange={(e) => setProxyUrl(e.target.value)}
-                placeholder={t('settings.proxyPlaceholder')}
-                className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/20 font-mono backdrop-blur-md"
-              />
-            </div>
-
-            {/* Default Download Directory */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                <Folder className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                <span>{t('settings.outputDir')}</span>
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={defaultDownloadDir}
-                  onChange={(e) => setDefaultDownloadDir(e.target.value)}
-                  placeholder={t('bulkInput.defaultFolder')}
-                  className="flex-1 bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/20 font-mono backdrop-blur-md"
-                />
-                <button
-                  type="button"
-                  onClick={handleBrowseFolder}
-                  disabled={isBrowsingFolder}
-                  className="px-3.5 py-2.5 glass-pill hover:bg-slate-200 dark:hover:bg-white/[0.08] text-slate-700 dark:text-slate-200 text-xs font-medium rounded-xl transition-all disabled:opacity-50 flex items-center gap-1.5"
-                >
-                  {isBrowsingFolder && (
-                    <Loader2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 animate-spin" />
-                  )}
-                  <span>{t('common.browse')}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Folder Organization Template & Throttling */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                  {t('settings.defaultTemplate')}
-                </label>
-                <select
-                  value={folderTemplate}
-                  onChange={(e) =>
-                    setFolderTemplate(
-                      e.target.value as FolderOrganizationTemplate
-                    )
-                  }
-                  className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
-                >
-                  <option value="flat">{t('bulkInput.templateFlat')}</option>
-                  <option value="by_uploader">{t('bulkInput.templateUploader')}</option>
-                  <option value="by_date">{t('bulkInput.templateDate')}</option>
-                </select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                  <Gauge className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                  <span>{t('settings.rateLimit')}</span>
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="50"
-                  value={rateLimitKbps}
-                  onChange={(e) => setRateLimitKbps(e.target.value)}
-                  placeholder={t('settings.rateLimitPlaceholder')}
-                  className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
-                />
-              </div>
-            </div>
-
-            {/* Default Format & Quality Presets */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                  {t('settings.defaultFormat')}
-                </label>
-                <select
-                  value={defaultMode}
-                  onChange={(e) =>
-                    setDefaultMode(e.target.value as DownloadMode)
-                  }
-                  className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
-                >
-                  <option value="mp3">{t('bulkInput.formatMp3')}</option>
-                  <option value="video">{t('bulkInput.formatVideo')}</option>
-                </select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                  {t('settings.defaultBitrate')}
-                </label>
-                <select
-                  value={defaultAudioBitrate}
-                  onChange={(e) =>
-                    setDefaultAudioBitrate(e.target.value as AudioBitrate)
-                  }
-                  className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
-                >
-                  <option value="320">{t('bulkInput.bitrate320')}</option>
-                  <option value="192">{t('bulkInput.bitrate192')}</option>
-                  <option value="128">{t('bulkInput.bitrate128')}</option>
-                  <option value="V0">{t('bulkInput.bitrateV0')}</option>
-                  <option value="V2">{t('bulkInput.bitrateV2')}</option>
-                </select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                  {t('settings.defaultQuality')}
-                </label>
-                <select
-                  value={defaultVideoQuality}
-                  onChange={(e) =>
-                    setDefaultVideoQuality(e.target.value as VideoQuality)
-                  }
-                  className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
-                >
-                  <option value="1080p">{t('bulkInput.res1080p')}</option>
-                  <option value="720p">{t('bulkInput.res720p')}</option>
-                  <option value="best">{t('bulkInput.resBest')}</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Audio & Processing Toggles */}
-            <div className="border border-slate-200 dark:border-white/[0.06] rounded-2xl p-4 bg-slate-50/50 dark:bg-white/[0.015] backdrop-blur-md space-y-3">
-              <h4 className="text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                {t('settings.audioAndWorkflow')}
-              </h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-700 dark:text-slate-300">
-                <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={embedMetadata}
-                    onChange={(e) => setEmbedMetadata(e.target.checked)}
-                    className="w-4 h-4 rounded border-slate-300 dark:border-white/20 text-blue-600 focus:ring-0"
-                  />
-                  <span>{t('settings.embedMetadataLabel')}</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={normalizeAudio}
-                    onChange={(e) => setNormalizeAudio(e.target.checked)}
-                    className="w-4 h-4 rounded border-slate-300 dark:border-white/20 text-blue-600 focus:ring-0"
-                  />
-                  <span>{t('settings.normalizeAudioLabel')}</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={removeSponsors}
-                    onChange={(e) => setRemoveSponsors(e.target.checked)}
-                    className="w-4 h-4 rounded border-slate-300 dark:border-white/20 text-blue-600 focus:ring-0"
-                  />
-                  <span>{t('settings.removeSponsorsLabel')}</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={splitChapters}
-                    onChange={(e) => setSplitChapters(e.target.checked)}
-                    className="w-4 h-4 rounded border-slate-300 dark:border-white/20 text-blue-600 focus:ring-0"
-                  />
-                  <span>{t('settings.splitChaptersLabel')}</span>
-                </label>
-              </div>
-            </div>
-
-            {/* Queue Concurrency & Post-Queue Power Actions */}
-            <div className="border border-slate-200 dark:border-white/[0.06] rounded-2xl p-4 bg-slate-50/50 dark:bg-white/[0.015] backdrop-blur-md space-y-4">
-              <h4 className="text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                {t('settings.queueAndPower')}
-              </h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <form onSubmit={handleSave} id="settings-form" className="space-y-4">
+            {/* Tab 1: Pobieranie i Formaty */}
+            {activeTab === 'downloads' && (
+              <div className="space-y-4 animate-in fade-in duration-150">
+                {/* Unified Target Folder Input Group */}
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
+                  <label className="text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <Folder className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                    <span>{t('settings.outputDir')}</span>
+                  </label>
+                  <div className="flex rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#030712]/80 focus-within:border-blue-500/60 focus-within:ring-2 focus-within:ring-blue-500/20 transition-all">
+                    <input
+                      type="text"
+                      value={defaultDownloadDir}
+                      onChange={(e) => setDefaultDownloadDir(e.target.value)}
+                      placeholder={t('bulkInput.defaultFolder')}
+                      className="flex-1 bg-transparent px-3.5 py-2.5 text-xs text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleBrowseFolder}
+                      disabled={isBrowsingFolder}
+                      className="px-4 py-2.5 bg-slate-200/70 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.1] text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors border-l border-slate-200 dark:border-white/10 flex items-center gap-1.5 shrink-0 disabled:opacity-50"
+                    >
+                      {isBrowsingFolder && (
+                        <Loader2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 animate-spin" />
+                      )}
+                      <span>{t('common.browse')}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Default Format & Quality Presets */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                  <div className="space-y-1.5">
                     <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                      {t('settings.defaultFormat')}
+                    </label>
+                    <select
+                      value={defaultMode}
+                      onChange={(e) =>
+                        setDefaultMode(e.target.value as DownloadMode)
+                      }
+                      className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
+                    >
+                      <option value="mp3">{t('bulkInput.formatMp3')}</option>
+                      <option value="video">{t('bulkInput.formatVideo')}</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                      {t('settings.defaultBitrate')}
+                    </label>
+                    <select
+                      value={defaultAudioBitrate}
+                      onChange={(e) =>
+                        setDefaultAudioBitrate(e.target.value as AudioBitrate)
+                      }
+                      className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
+                    >
+                      <option value="320">{t('bulkInput.bitrate320')}</option>
+                      <option value="192">{t('bulkInput.bitrate192')}</option>
+                      <option value="128">{t('bulkInput.bitrate128')}</option>
+                      <option value="V0">{t('bulkInput.bitrateV0')}</option>
+                      <option value="V2">{t('bulkInput.bitrateV2')}</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                      {t('settings.defaultQuality')}
+                    </label>
+                    <select
+                      value={defaultVideoQuality}
+                      onChange={(e) =>
+                        setDefaultVideoQuality(e.target.value as VideoQuality)
+                      }
+                      className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
+                    >
+                      <option value="1080p">{t('bulkInput.res1080p')}</option>
+                      <option value="720p">{t('bulkInput.res720p')}</option>
+                      <option value="best">{t('bulkInput.resBest')}</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Folder Template & Bandwidth Limit */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                      {t('settings.defaultTemplate')}
+                    </label>
+                    <select
+                      value={folderTemplate}
+                      onChange={(e) =>
+                        setFolderTemplate(
+                          e.target.value as FolderOrganizationTemplate
+                        )
+                      }
+                      className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
+                    >
+                      <option value="flat">{t('bulkInput.templateFlat')}</option>
+                      <option value="by_uploader">{t('bulkInput.templateUploader')}</option>
+                      <option value="by_date">{t('bulkInput.templateDate')}</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                      <Gauge className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                      <span>{t('settings.rateLimit')}</span>
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="50"
+                      value={rateLimitKbps}
+                      onChange={(e) => setRateLimitKbps(e.target.value)}
+                      placeholder={t('settings.rateLimitPlaceholder')}
+                      className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
+                    />
+                  </div>
+                </div>
+
+                {/* Queue Concurrency Slider */}
+                <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.02] space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                       {t('settings.maxConcurrent')}
                     </label>
                     <span className="text-xs font-bold font-mono px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-500/20">
@@ -464,15 +499,60 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     {t('settings.maxConcurrentHelp')}
                   </p>
                 </div>
+              </div>
+            )}
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+            {/* Tab 2: Przetwarzanie i Narzędzia */}
+            {activeTab === 'processing' && (
+              <div className="space-y-4 animate-in fade-in duration-150">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <PillToggleSwitch
+                    checked={embedMetadata}
+                    onChange={setEmbedMetadata}
+                    label={t('settings.embedMetadataLabel')}
+                    description="ID3v2 tags & embedded artwork"
+                  />
+                  <PillToggleSwitch
+                    checked={removeSponsors}
+                    onChange={setRemoveSponsors}
+                    label={t('settings.removeSponsorsLabel')}
+                    description="SponsorBlock API"
+                  />
+                  <PillToggleSwitch
+                    checked={normalizeAudio}
+                    onChange={setNormalizeAudio}
+                    label={t('settings.normalizeAudioLabel')}
+                    description="EBU R128 (-14 LUFS)"
+                  />
+                  <PillToggleSwitch
+                    checked={splitChapters}
+                    onChange={setSplitChapters}
+                    label={t('settings.splitChaptersLabel')}
+                    description="Separate chapters into tracks"
+                  />
+                  <PillToggleSwitch
+                    checked={minimizeToTray}
+                    onChange={setMinimizeToTray}
+                    label={t('settings.minimizeToTrayLabel')}
+                    description={t('settings.minimizeToTrayHelp')}
+                  />
+                  <PillToggleSwitch
+                    checked={enableClipboardMonitor}
+                    onChange={setEnableClipboardMonitor}
+                    label={t('settings.clipboardMonitorLabel')}
+                    description={t('settings.clipboardMonitorHelp')}
+                  />
+                </div>
+
+                {/* Post-Queue Power Action */}
+                <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.02] space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                     {t('settings.postQueueAction')}
                   </label>
                   <select
                     value={postQueueAction}
                     onChange={(e) => setPostQueueAction(e.target.value)}
-                    className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
+                    className="w-full bg-white dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500/60 backdrop-blur-md"
                   >
                     <option value="none">{t('settings.powerActionNone')}</option>
                     <option value="quit">{t('settings.powerActionQuit')}</option>
@@ -484,40 +564,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </p>
                 </div>
               </div>
-            </div>
+            )}
 
-            {/* Windows System Integration Toggles */}
-            <div className="border border-slate-200 dark:border-white/[0.06] rounded-2xl p-4 bg-slate-50/50 dark:bg-white/[0.015] backdrop-blur-md space-y-3">
-              <h4 className="text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                {t('settings.systemIntegration')}
-              </h4>
-              <div className="space-y-3 text-xs text-slate-700 dark:text-slate-300">
-                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+            {/* Tab 3: Sieć */}
+            {activeTab === 'network' && (
+              <div className="space-y-4 animate-in fade-in duration-150">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <Globe className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                    <span>{t('settings.proxyUrl')}</span>
+                  </label>
                   <input
-                    type="checkbox"
-                    checked={minimizeToTray}
-                    onChange={(e) => setMinimizeToTray(e.target.checked)}
-                    className="w-4 h-4 mt-0.5 rounded border-slate-300 dark:border-white/20 text-blue-600 focus:ring-0"
+                    type="text"
+                    value={proxyUrl}
+                    onChange={(e) => setProxyUrl(e.target.value)}
+                    placeholder={t('settings.proxyPlaceholder')}
+                    className="w-full bg-slate-50 dark:bg-[#030712]/80 border border-slate-200 dark:border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-600 focus:outline-none focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/20 font-mono backdrop-blur-md"
                   />
-                  <div>
-                    <div className="font-medium text-slate-800 dark:text-slate-200">{t('settings.minimizeToTrayLabel')}</div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{t('settings.minimizeToTrayHelp')}</div>
-                  </div>
-                </label>
-                <label className="flex items-start gap-2.5 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={enableClipboardMonitor}
-                    onChange={(e) => setEnableClipboardMonitor(e.target.checked)}
-                    className="w-4 h-4 mt-0.5 rounded border-slate-300 dark:border-white/20 text-blue-600 focus:ring-0"
-                  />
-                  <div>
-                    <div className="font-medium text-slate-800 dark:text-slate-200">{t('settings.clipboardMonitorLabel')}</div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{t('settings.clipboardMonitorHelp')}</div>
-                  </div>
-                </label>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {t('settings.proxyHelp')}
+                  </p>
+                </div>
               </div>
-            </div>
+            )}
           </form>
         </div>
 

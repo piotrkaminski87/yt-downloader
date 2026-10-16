@@ -140,6 +140,9 @@
   },
   "settings": {
     "title": "Ustawienia aplikacji",
+    "tabDownloads": "Pobieranie i Formaty",
+    "tabProcessing": "Przetwarzanie i Narzędzia",
+    "tabNetwork": "Sieć",
     "securitySubtitle": "Konfiguracja",
     "outputDir": "Domyślny folder pobierania",
     "proxyUrl": "Serwer proxy (opcjonalnie)",

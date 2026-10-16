@@ -24,6 +24,8 @@ export interface TaskProgress {
   status: TaskStatus;
   title?: string | null;
   thumbnail?: string | null;
+  duration?: number | null;
+  duration_seconds?: number | null;
   format_label?: string | null;
   progress_percent: number;
   downloaded_bytes: number;

@@ -140,6 +140,9 @@
   },
   "settings": {
     "title": "Application Settings",
+    "tabDownloads": "Downloads & Formats",
+    "tabProcessing": "Processing & Tools",
+    "tabNetwork": "Network",
     "securitySubtitle": "Configuration",
     "outputDir": "Default Output Directory",
     "proxyUrl": "Proxy Server (Optional)",
