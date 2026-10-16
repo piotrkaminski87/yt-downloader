@@ -1,12 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ArrowUpCircle,
-  CheckCircle2,
   Download,
   Loader2,
   Moon,
   Settings,
-  Sparkles,
   Sun,
   Wifi,
   WifiOff,
@@ -14,7 +11,7 @@ import {
 import { api, getAuthToken } from '../services/api';
 import { useTheme } from '../hooks/useTheme';
 import { useTranslation } from '../hooks/useTranslation';
-import { UpdateCheckResult } from '../types';
+import { EngineStatusResponse } from '../types';
 
 interface HeaderProps {
   isConnected: boolean;
@@ -25,63 +22,45 @@ export const Header: React.FC<HeaderProps> = ({ isConnected, onOpenSettings }) =
   const { theme, toggleTheme } = useTheme();
   const { t, language, setLanguage } = useTranslation();
 
-  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [engineStatus, setEngineStatus] = useState<EngineStatusResponse | null>(null);
   const [isUpdating, setIsUpdating] = useState<boolean>(false);
-  const [updateStatus, setUpdateStatus] = useState<'idle' | 'updating' | 'success' | 'error'>('idle');
-  const [updateError, setUpdateError] = useState<string | null>(null);
 
-  // Poll or check for yt-dlp updates on mount
+  // Poll or check for yt-dlp engine status on mount
   useEffect(() => {
     let isMounted = true;
 
-    const performUpdateCheck = async () => {
+    const performEngineCheck = async () => {
       if (!getAuthToken()) return;
       try {
-        const result = await api.checkUpdate();
+        const result = await api.getEngineStatus();
         if (isMounted) {
-          setUpdateInfo(result);
+          setEngineStatus(result);
         }
       } catch (err) {
-        // Non-intrusive: silent fallback if offline
-        console.debug('Update check note:', err);
+        console.debug('Engine check note:', err);
       }
     };
 
-    performUpdateCheck();
+    performEngineCheck();
 
     return () => {
       isMounted = false;
     };
   }, [isConnected]);
 
-  const handleApplyUpdate = async () => {
+  const handleUpdateEngine = async () => {
     if (isUpdating) return;
     setIsUpdating(true);
-    setUpdateStatus('updating');
-    setUpdateError(null);
 
     try {
-      const res = await api.runUpdate();
-      setUpdateStatus('success');
-      setUpdateInfo((prev) =>
-        prev
-          ? {
-              ...prev,
-              update_available: false,
-              current_version: res.latest_version,
-            }
-          : null
-      );
-      setTimeout(() => {
-        setUpdateStatus('idle');
-      }, 4000);
+      const res = await api.updateEngine();
+      setEngineStatus({
+        current_version: res.latest_version,
+        latest_version: res.latest_version,
+        status: 'up_to_date',
+      });
     } catch (err: any) {
       console.error('Failed applying yt-dlp update:', err);
-      setUpdateStatus('error');
-      setUpdateError(err.message || 'Update failed');
-      setTimeout(() => {
-        setUpdateStatus('idle');
-      }, 5000);
     } finally {
       setIsUpdating(false);
     }
@@ -113,44 +92,39 @@ export const Header: React.FC<HeaderProps> = ({ isConnected, onOpenSettings }) =
 
         {/* Status, Language, Theme & Settings */}
         <div className="flex items-center gap-2 sm:gap-2.5">
-          {/* Non-intrusive Update Notification Badge */}
-          {updateInfo?.update_available && (
-            <button
-              onClick={handleApplyUpdate}
-              disabled={isUpdating}
-              title={t('header.updateTooltip', {
-                latest: updateInfo.latest_version,
-                current: updateInfo.current_version,
-              })}
-              className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-blue-600 dark:text-blue-300 hover:text-blue-700 dark:hover:text-white bg-blue-50 dark:bg-blue-500/10 hover:bg-blue-100 dark:hover:bg-blue-500/20 active:scale-95 border border-blue-200 dark:border-blue-500/30 rounded-full transition-all duration-200 shadow-sm group"
-            >
-              {isUpdating ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 animate-spin" />
-                  <span>{t('header.updateVerifying')}</span>
-                </>
-              ) : updateStatus === 'success' ? (
-                <>
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span className="text-emerald-600 dark:text-emerald-300">{t('header.updateSuccess')}</span>
-                </>
-              ) : updateStatus === 'error' ? (
-                <span className="text-rose-600 dark:text-rose-400" title={updateError || 'Update failed'}>
-                  {t('header.updateFailed')}
-                </span>
-              ) : (
-                <>
-                  <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 group-hover:rotate-12 transition-transform" />
-                  <span className="hidden md:inline">{t('header.updateAvailable', { version: updateInfo.latest_version })}</span>
-                  <span className="md:hidden">Update v{updateInfo.latest_version}</span>
-                  <ArrowUpCircle className="w-3 h-3 text-blue-600 dark:text-blue-300" />
-                </>
-              )}
-            </button>
-          )}
-
-          {/* Engine Online Status Badge */}
-          {isConnected ? (
+          {/* Discrete Engine Health & Version Status Indicator */}
+          {engineStatus ? (
+            engineStatus.status === 'update_available' ? (
+              <button
+                type="button"
+                onClick={handleUpdateEngine}
+                disabled={isUpdating}
+                className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-amber-700 dark:text-amber-300 hover:text-amber-800 dark:hover:text-white bg-amber-50 dark:bg-amber-500/10 hover:bg-amber-100 dark:hover:bg-amber-500/20 active:scale-95 border border-amber-200 dark:border-amber-500/30 rounded-full transition-all shadow-sm"
+                title={`Dostępna nowa wersja silnika: ${engineStatus.latest_version || ''}`}
+              >
+                {isUpdating ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 animate-spin" />
+                    <span>{t('header.engineUpdating') || 'Aktualizacja silnika...'}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                    <span>{t('header.engineUpdateAvailable') || 'Dostępna nowa wersja silnika'}</span>
+                    <span className="font-semibold underline ml-1">{t('header.engineUpdateAction') || 'Aktualizuj silnik'}</span>
+                  </>
+                )}
+              </button>
+            ) : (
+              <span
+                className="inline-flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/25 px-2.5 sm:px-3 py-1 rounded-full font-medium"
+                title={`Wersja silnika yt-dlp: ${engineStatus.current_version}`}
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400" />
+                <span>{t('header.engineStatusUpToDate', { version: engineStatus.current_version }) || `Silnik: v${engineStatus.current_version} (Aktualny)`}</span>
+              </span>
+            )
+          ) : isConnected ? (
             <span className="inline-flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/25 px-2.5 sm:px-3 py-1 rounded-full font-medium">
               <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" />
               <Wifi className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />

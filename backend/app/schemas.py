@@ -377,6 +377,21 @@ class WebSocketProgressMessage(BaseModel):
     global_progress: Optional[GlobalProgress] = None
 
 
+class PreviewUrlRequest(BaseModel):
+    """Payload to preview metadata for a single YouTube URL."""
+    model_config = ConfigDict(str_strip_whitespace=True)
+    url: str = Field(..., description="Target YouTube URL to inspect")
+
+
+class EngineStatusResponse(BaseModel):
+    """Health and release version status of the underlying yt-dlp engine."""
+    current_version: str
+    latest_version: Optional[str] = None
+    status: str = "up_to_date"  # "up_to_date" | "update_available"
+    release_name: Optional[str] = None
+    published_at: Optional[str] = None
+
+
 class BatchPreviewRequest(BaseModel):
     """Payload to preview metadata for a batch of YouTube URLs without downloading."""
     model_config = ConfigDict(str_strip_whitespace=True)

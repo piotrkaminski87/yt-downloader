@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useTranslation } from '../hooks/useTranslation';
+import { UrlInputBar } from './UrlInputBar';
 import {
   AudioBitrate,
   DiskSpaceResponse,
@@ -436,9 +437,11 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
             </button>
           )}
         </div>
+
+        {/* Quick URL Metadata Preview Card */}
+        <UrlInputBar url={inputText} onDownload={handleDownload} />
       </div>
 
-      {/* Primary Format & Quality Controls */}
       {/* Primary Format & Quality Controls */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3 pt-1">
         {/* Output Format Switcher */}

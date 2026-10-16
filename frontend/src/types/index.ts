@@ -192,3 +192,11 @@ export interface UpdateRunResult {
   message: string;
 }
 
+export interface EngineStatusResponse {
+  current_version: string;
+  latest_version?: string | null;
+  status: 'up_to_date' | 'update_available' | string;
+  release_name?: string | null;
+  published_at?: string | null;
+}
+

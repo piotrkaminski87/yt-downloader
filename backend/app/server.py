@@ -48,6 +48,8 @@ from backend.app.schemas import (
     FolderOrganizationTemplate,
     GlobalProgress,
     PreviewItem,
+    PreviewUrlRequest,
+    EngineStatusResponse,
     SanitizedUrlItem,
     SanitizeUrlsRequest,
     SanitizeUrlsResponse,
@@ -769,6 +771,54 @@ def create_app(
             discarded_count=discarded_count,
         )
 
+    @app.post("/api/preview", response_model=PreviewItem)
+    @app.post("/api/v1/preview", response_model=PreviewItem)
+    async def preview_single_url_endpoint(payload: PreviewUrlRequest) -> PreviewItem:
+        """Quickly preview single YouTube video/audio metadata without downloading."""
+        from backend.app.url_sanitizer import validate_youtube_url
+        try:
+            clean_url = validate_youtube_url(payload.url)
+        except Exception as err:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err)) from err
+
+        ydl_opts: Any = {
+            "extract_flat": True,
+            "skip_download": True,
+            "quiet": True,
+            "no_warnings": True,
+        }
+        ffmpeg_loc = ensure_ffmpeg_available()
+        if ffmpeg_loc:
+            ydl_opts["ffmpeg_location"] = ffmpeg_loc
+
+        try:
+            with yt_dlp.YoutubeDL(cast(Any, ydl_opts)) as ydl:
+                info = ydl.extract_info(clean_url, download=False)
+                if not info:
+                    return PreviewItem(url=clean_url, title="Podgląd niedostępny")
+
+                entries = info.get("entries")
+                if entries and len(entries) > 0:
+                    first = entries[0] or {}
+                    return PreviewItem(
+                        url=clean_url,
+                        title=info.get("title") or first.get("title", "Playlista"),
+                        duration_seconds=first.get("duration"),
+                        thumbnail=info.get("thumbnail") or first.get("thumbnail"),
+                        channel=info.get("uploader") or info.get("channel") or first.get("uploader"),
+                    )
+
+                return PreviewItem(
+                    url=clean_url,
+                    title=info.get("title", "Untitled"),
+                    duration_seconds=info.get("duration"),
+                    thumbnail=info.get("thumbnail"),
+                    channel=info.get("uploader") or info.get("channel"),
+                )
+        except Exception as exc:
+            logger.debug("Quick preview failed for %s: %s", clean_url, exc)
+            return PreviewItem(url=clean_url, title="Podgląd niedostępny")
+
     # --------------------------------------------------------------------------
     # REST Endpoints - Download Tasks & Queue Management (OWASP ASVS V5 & V12)
     # --------------------------------------------------------------------------
@@ -1174,6 +1224,51 @@ def create_app(
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Self-update failed: {err}",
+            ) from err
+
+    @app.get("/api/engine/status", response_model=EngineStatusResponse)
+    @app.get("/api/v1/engine/status", response_model=EngineStatusResponse)
+    async def get_engine_status_endpoint(force: bool = False) -> EngineStatusResponse:
+        """Query active yt-dlp engine version and check if newer release exists."""
+        from backend.app.updater import updater
+        current_ver = updater.get_current_version()
+        try:
+            check = await updater.check_for_update(force=force)
+            stat = "update_available" if check.update_available else "up_to_date"
+            return EngineStatusResponse(
+                current_version=check.current_version,
+                latest_version=check.latest_version,
+                status=stat,
+                release_name=check.release_name,
+                published_at=check.published_at,
+            )
+        except Exception as exc:
+            logger.debug("Failed checking remote engine release: %s", exc)
+            return EngineStatusResponse(
+                current_version=current_ver,
+                latest_version=None,
+                status="up_to_date",
+            )
+
+    @app.post("/api/engine/update", response_model=UpdateRunResult)
+    @app.post("/api/v1/engine/update", response_model=UpdateRunResult)
+    async def update_engine_endpoint() -> UpdateRunResult:
+        """Download latest verified yt-dlp binary into local bin directory."""
+        from backend.app.security import BinaryIntegrityError
+        from backend.app.updater import updater
+        try:
+            return await updater.run_update()
+        except BinaryIntegrityError as err:
+            logger.critical("Supply chain verification failed during engine update: %s", err)
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=str(err),
+            ) from err
+        except Exception as err:
+            logger.error("Error executing engine update: %s", err, exc_info=True)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Engine update failed: {err}",
             ) from err
 
     # --------------------------------------------------------------------------

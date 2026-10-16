@@ -30,7 +30,11 @@
     "updateVerifying": "Verifying SHA-256...",
     "updateSuccess": "yt-dlp Updated!",
     "updateFailed": "Update Failed",
-    "updateTooltip": "New yt-dlp release v{{latest}} available (active: v{{current}}). Click to verify with SHA-256."
+    "updateTooltip": "New yt-dlp release v{{latest}} available (active: v{{current}}). Click to verify with SHA-256.",
+    "engineStatusUpToDate": "Engine: v{{version}} (Latest)",
+    "engineUpdateAvailable": "New engine version available",
+    "engineUpdateAction": "Update engine",
+    "engineUpdating": "Updating engine..."
   },
   "hero": {
     "titlePrefix": "YouTube Video &",

@@ -9,6 +9,8 @@ import {
   TaskListResponse,
   TaskProgress,
   PowerActionResponse,
+  PreviewItem,
+  EngineStatusResponse,
   UpdateAppSettingsRequest,
   UpdateCheckResult,
   UpdateRunResult,
@@ -350,6 +352,16 @@ export const api = {
   },
 
   /**
+   * Quick single-URL metadata preview before downloading.
+   */
+  async previewUrl(url: string): Promise<PreviewItem> {
+    return request<PreviewItem>('/api/preview', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+    });
+  },
+
+  /**
    * Update runtime global bandwidth throttling limit in KB/s.
    */
   async updateBandwidthLimit(rate_limit_kbps: number | null): Promise<BandwidthLimitResponse> {
@@ -449,6 +461,22 @@ export const api = {
    */
   async runUpdate(): Promise<UpdateRunResult> {
     return request<UpdateRunResult>('/api/update/run', {
+      method: 'POST',
+    });
+  },
+
+  /**
+   * Check engine health, local yt-dlp version, and update status.
+   */
+  async getEngineStatus(force: boolean = false): Promise<EngineStatusResponse> {
+    return request<EngineStatusResponse>(`/api/engine/status?force=${force}`);
+  },
+
+  /**
+   * Trigger dynamic engine binary update.
+   */
+  async updateEngine(): Promise<UpdateRunResult> {
+    return request<UpdateRunResult>('/api/engine/update', {
       method: 'POST',
     });
   },

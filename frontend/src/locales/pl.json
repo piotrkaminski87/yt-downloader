@@ -30,7 +30,11 @@
     "updateVerifying": "Weryfikacja SHA-256...",
     "updateSuccess": "Zaktualizowano yt-dlp!",
     "updateFailed": "Błąd aktualizacji",
-    "updateTooltip": "Dostępne nowe wydanie yt-dlp v{{latest}} (aktywne: v{{current}}). Kliknij, aby zweryfikować z oficjalnym SHA-256."
+    "updateTooltip": "Dostępne nowe wydanie yt-dlp v{{latest}} (aktywne: v{{current}}). Kliknij, aby zweryfikować z oficjalnym SHA-256.",
+    "engineStatusUpToDate": "Silnik: v{{version}} (Aktualny)",
+    "engineUpdateAvailable": "Dostępna nowa wersja silnika",
+    "engineUpdateAction": "Aktualizuj silnik",
+    "engineUpdating": "Aktualizacja silnika..."
   },
   "hero": {
     "titlePrefix": "Pobieranie wideo i",
