@@ -149,6 +149,9 @@ export function useDownloadManager() {
       normalize_audio?: boolean;
       remove_sponsors?: boolean;
       split_chapters?: boolean;
+      embed_chapters?: boolean;
+      start_time?: string | null;
+      end_time?: string | null;
       folder_template?: FolderOrganizationTemplate;
       rate_limit_kbps?: number | null;
     }
@@ -162,6 +165,9 @@ export function useDownloadManager() {
       normalize_audio: options?.normalize_audio,
       remove_sponsors: options?.remove_sponsors,
       split_chapters: options?.split_chapters,
+      embed_chapters: options?.embed_chapters,
+      start_time: options?.start_time || undefined,
+      end_time: options?.end_time || undefined,
       folder_template: options?.folder_template,
       rate_limit_kbps: options?.rate_limit_kbps,
     });

@@ -96,7 +96,13 @@
     "normalizeAudio": "Normalizuj głośność (EBU R128)",
     "normalizeHint": "Normalizacja dostępna jest wyłącznie w trybie MP3",
     "removeSponsors": "Pomiń segmenty sponsorowane (SponsorBlock)",
-    "splitChapters": "Podziel rozdziały na osobne utwory",
+    "splitChapters": "Podziel na rozdziały (osobne pliki)",
+    "trimAndChaptersTitle": "Opcje cięcia i rozdziałów",
+    "startTimePlaceholder": "Od (np. 01:15)",
+    "endTimePlaceholder": "Do (np. 03:40)",
+    "clearTimeRange": "Wyczyść zakres",
+    "invalidTimeFormat": "Nieprawidłowy format czasu (oczekiwano MM:SS lub HH:MM:SS)",
+    "splitDisabledHint": "Niedostępne przy aktywnym zakresie cięcia Od/Do",
     "freeMb": "{{mb}} MB wolnego miejsca",
     "freeGb": "{{gb}} GB wolnego miejsca",
     "engineFootnote": "Bezpośrednie API yt-dlp • Lokalna konwersja FFmpeg"
@@ -136,7 +142,8 @@
     "cancel": "Anuluj pobieranie",
     "remove": "Usuń z listy",
     "ready": "Gotowe w folderze pobierania",
-    "sourceUrl": "Adres źródłowy"
+    "sourceUrl": "Adres źródłowy",
+    "splitChaptersBadge": "Rozdziały"
   },
   "settings": {
     "title": "Ustawienia aplikacji",

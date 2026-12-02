@@ -36,6 +36,7 @@ from backend.app.schemas import (
     TaskProgress,
     TaskStatus,
     VideoQuality,
+    parse_timestamp_to_seconds,
 )
 from backend.app.paths import get_ffmpeg_dir
 from backend.app.security import (
@@ -313,6 +314,9 @@ class TaskManager(QueueManager):
                 normalize_audio=task.normalize_audio,
                 remove_sponsors=task.remove_sponsors,
                 split_chapters=task.split_chapters,
+                embed_chapters=task.embed_chapters,
+                start_time=task.start_time,
+                end_time=task.end_time,
                 folder_template=task.folder_template,
                 rate_limit_kbps=task.rate_limit_kbps,
             )
@@ -398,6 +402,9 @@ class TaskManager(QueueManager):
                     normalize_audio=task.normalize_audio,
                     remove_sponsors=task.remove_sponsors,
                     split_chapters=task.split_chapters,
+                    embed_chapters=task.embed_chapters,
+                    start_time=task.start_time,
+                    end_time=task.end_time,
                     folder_template=task.folder_template,
                     rate_limit_kbps=task.rate_limit_kbps,
                 )
@@ -462,6 +469,9 @@ class TaskManager(QueueManager):
             normalize_audio=request.normalize_audio,
             remove_sponsors=request.remove_sponsors,
             split_chapters=request.split_chapters,
+            embed_chapters=request.embed_chapters,
+            start_time=request.start_time,
+            end_time=request.end_time,
             folder_template=request.folder_template,
             rate_limit_kbps=request.rate_limit_kbps,
             created_at=now,
@@ -678,6 +688,41 @@ class TaskManager(QueueManager):
             self._cleanup_partial_files(task_id)
             self._mark_error(task_id, "An unexpected error occurred during processing.")
 
+    @staticmethod
+    def _append_shared_postprocessors(
+        postprocessors: List[Dict[str, Any]],
+        request: CreateDownloadTaskRequest,
+        ydl_opts: Dict[str, Any],
+        is_mp3: bool,
+    ) -> None:
+        """Append metadata, thumbnail, chapter, and SponsorBlock postprocessors without duplication."""
+        embed_chapters = request.embed_chapters and not request.split_chapters
+
+        if request.embed_metadata or embed_chapters:
+            postprocessors.append({
+                "key": "FFmpegMetadata",
+                "add_metadata": request.embed_metadata,
+                "add_chapters": embed_chapters,
+            })
+
+        if is_mp3 and request.embed_metadata:
+            ydl_opts["writethumbnail"] = True
+            postprocessors.append({"key": "FFmpegThumbnailsConvertor", "format": "jpg"})
+            postprocessors.append({"key": "EmbedThumbnail", "already_have_thumbnail": False})
+
+        if request.remove_sponsors:
+            postprocessors.append({
+                "key": "SponsorBlock",
+                "categories": ["sponsor", "intro", "outro", "selfpromo", "preview", "music_offtopic"],
+                "when": "pre_process",
+            })
+
+        if request.split_chapters:
+            postprocessors.append({
+                "key": "FFmpegSplitChapters",
+                "force_keyframes": False,
+            })
+
     def _build_ydl_options(
         self,
         task_id: str,
@@ -688,14 +733,21 @@ class TaskManager(QueueManager):
         pause_event: Optional[threading.Event] = None,
     ) -> Dict[str, Any]:
         """Construct secure, hardened yt-dlp parameter dictionary."""
+        has_time_range = bool(request.start_time or request.end_time)
+        base_template = (
+            "%(title)s [%(section_start)s-%(section_end)s].%(ext)s"
+            if has_time_range
+            else "%(title)s [%(id)s].%(ext)s"
+        )
+
         # Force all downloads to save directly into output_dir without extra subfolders
         if request.split_chapters:
             outtmpl: Any = {
-                "default": str(output_dir / "%(title)s [%(id)s].%(ext)s"),
-                "chapter": str(output_dir / "%(title)s - %(section_number)02d - %(section_title)s.%(ext)s"),
+                "default": str(output_dir / base_template),
+                "chapter": str(output_dir / "%(title)s - %(section_number)02d %(section_title)s.%(ext)s"),
             }
         else:
-            outtmpl = str(output_dir / "%(title)s [%(id)s].%(ext)s")
+            outtmpl = str(output_dir / base_template)
 
         ydl_opts: Dict[str, Any] = {
             "outtmpl": outtmpl,
@@ -736,6 +788,15 @@ class TaskManager(QueueManager):
         effective_rate_limit = request.rate_limit_kbps or self._global_rate_limit_kbps
         if effective_rate_limit and effective_rate_limit > 0:
             ydl_opts["ratelimit"] = effective_rate_limit * 1024
+
+        # Stream time-range trimming (--download-sections equivalent)
+        if has_time_range:
+            start_sec = parse_timestamp_to_seconds(request.start_time) if request.start_time else 0.0
+            end_sec = parse_timestamp_to_seconds(request.end_time) if request.end_time else float("inf")
+            section_expr = f"*{request.start_time or '00:00:00'}-{request.end_time or 'inf'}"
+            logger.debug("Applying time-range download section %s -> (%s, %s)", section_expr, start_sec, end_sec)
+            ydl_opts["download_ranges"] = yt_dlp.utils.download_range_func(None, [(start_sec, end_sec)])
+            ydl_opts["force_keyframes_at_cuts"] = True
 
         # Proxy configuration for region-lock bypass (ASVS V14)
         try:
@@ -784,27 +845,7 @@ class TaskManager(QueueManager):
                 "ExtractAudio": extract_audio_args
             }
 
-            # Embed ID3v2 metadata & album cover art
-            if request.embed_metadata:
-                ydl_opts["writethumbnail"] = True
-                postprocessors.append({"key": "FFmpegMetadata", "add_metadata": True, "add_chapters": True})
-                postprocessors.append({"key": "FFmpegThumbnailsConvertor", "format": "jpg"})
-                postprocessors.append({"key": "EmbedThumbnail", "already_have_thumbnail": False})
-
-            # SponsorBlock segment stripping
-            if request.remove_sponsors:
-                postprocessors.append({
-                    "key": "SponsorBlock",
-                    "categories": ["sponsor", "intro", "outro", "selfpromo", "preview", "music_offtopic"],
-                    "when": "pre_process",
-                })
-
-            # Chapter Splitting
-            if request.split_chapters:
-                postprocessors.append({
-                    "key": "FFmpegSplitChapters",
-                    "force_keyframes": False,
-                })
+            self._append_shared_postprocessors(postprocessors, request, ydl_opts, is_mp3=True)
 
             ydl_opts["postprocessors"] = postprocessors
             ydl_opts["postprocessor_args"] = postprocessor_args
@@ -818,19 +859,7 @@ class TaskManager(QueueManager):
                 ydl_opts["format"] = "bestvideo+bestaudio/best"
 
             video_postprocessors: List[Dict[str, Any]] = []
-            if request.embed_metadata:
-                video_postprocessors.append({"key": "FFmpegMetadata", "add_metadata": True, "add_chapters": True})
-            if request.remove_sponsors:
-                video_postprocessors.append({
-                    "key": "SponsorBlock",
-                    "categories": ["sponsor", "intro", "outro", "selfpromo", "preview", "music_offtopic"],
-                    "when": "pre_process",
-                })
-            if request.split_chapters:
-                video_postprocessors.append({
-                    "key": "FFmpegSplitChapters",
-                    "force_keyframes": False,
-                })
+            self._append_shared_postprocessors(video_postprocessors, request, ydl_opts, is_mp3=False)
             if video_postprocessors:
                 ydl_opts["postprocessors"] = video_postprocessors
 

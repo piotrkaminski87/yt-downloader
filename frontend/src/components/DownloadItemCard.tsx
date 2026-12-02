@@ -87,6 +87,9 @@ export const DownloadItemCard: React.FC<DownloadItemCardProps> = ({
     filePath,
     destinationPath,
     target_dir,
+    split_chapters,
+    start_time,
+    end_time,
   } = task;
 
   const durationSeconds = (task as any).duration_seconds || (task as any).duration;
@@ -203,6 +206,16 @@ export const DownloadItemCard: React.FC<DownloadItemCardProps> = ({
             <span className="px-2 py-0.5 rounded text-xs bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700/60 font-mono">
               {mode === 'mp3' ? `MP3 • ${audio_bitrate} kbps` : `MP4 • ${video_quality}`}
             </span>
+            {(start_time || end_time) && (
+              <span className="px-2 py-0.5 rounded text-xs bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30 font-mono">
+                ✂ {start_time || '00:00'}–{end_time || '∞'}
+              </span>
+            )}
+            {split_chapters && !(start_time || end_time) && (
+              <span className="px-2 py-0.5 rounded text-xs bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 font-medium">
+                📑 {t('taskCard.splitChaptersBadge') || 'Rozdziały'}
+              </span>
+            )}
             {statusBadge}
           </div>
 

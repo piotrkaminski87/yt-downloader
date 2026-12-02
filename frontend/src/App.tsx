@@ -76,6 +76,9 @@ export const App: React.FC = () => {
       normalize_audio?: boolean;
       remove_sponsors?: boolean;
       split_chapters?: boolean;
+      embed_chapters?: boolean;
+      start_time?: string | null;
+      end_time?: string | null;
       folder_template?: any;
       rate_limit_kbps?: number | null;
     }

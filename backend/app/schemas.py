@@ -30,6 +30,33 @@ ALLOWED_YOUTUBE_DOMAINS = frozenset({
 # Regex to validate standard YouTube video ID format (11 characters)
 YOUTUBE_VIDEO_ID_REGEX = re.compile(r"^[a-zA-Z0-9_-]{11}$")
 
+# Regex for validated HH:MM:SS or MM:SS timestamp format
+TIMESTAMP_REGEX = re.compile(r"^(?:(\d{1,2}):)?([0-5]\d):([0-5]\d)$")
+
+
+def validate_optional_timestamp(value: Optional[str]) -> Optional[str]:
+    """Validate optional HH:MM:SS or MM:SS timestamp strings."""
+    if value is None:
+        return None
+    clean = value.strip()
+    if not clean:
+        return None
+    if not TIMESTAMP_REGEX.match(clean):
+        raise ValueError(f"Invalid timestamp format '{value}'. Expected HH:MM:SS or MM:SS.")
+    return clean
+
+
+def parse_timestamp_to_seconds(value: str) -> float:
+    """Convert validated HH:MM:SS or MM:SS string into total seconds."""
+    clean = value.strip()
+    match = TIMESTAMP_REGEX.match(clean)
+    if not match:
+        raise ValueError(f"Invalid timestamp format '{value}'. Expected HH:MM:SS or MM:SS.")
+    hours = int(match.group(1) or 0)
+    minutes = int(match.group(2))
+    seconds = int(match.group(3))
+    return float(hours * 3600 + minutes * 60 + seconds)
+
 
 class TaskStatus(str, Enum):
     """Lifecycle states of a download task."""
@@ -190,6 +217,18 @@ class CreateDownloadTaskRequest(BaseModel):
         default=False,
         description="Split multi-chapter videos into separate numbered tracks inside a subfolder",
     )
+    embed_chapters: bool = Field(
+        default=True,
+        description="Embed chapter markers into media file metadata when not splitting",
+    )
+    start_time: Optional[str] = Field(
+        default=None,
+        description="Optional section trim start time in HH:MM:SS or MM:SS format",
+    )
+    end_time: Optional[str] = Field(
+        default=None,
+        description="Optional section trim end time in HH:MM:SS or MM:SS format",
+    )
     folder_template: FolderOrganizationTemplate = Field(
         default=FolderOrganizationTemplate.FLAT,
         description="Subfolder organization template (flat, by_uploader, by_date)",
@@ -199,6 +238,20 @@ class CreateDownloadTaskRequest(BaseModel):
         ge=0,
         description="Bandwidth download limit in KB/s (None for unlimited)",
     )
+
+    @field_validator("start_time", "end_time", mode="before")
+    @classmethod
+    def check_timestamp_format(cls, v: Any) -> Optional[str]:
+        if v is None:
+            return None
+        return validate_optional_timestamp(str(v))
+
+    @model_validator(mode="after")
+    def validate_time_range(self) -> "CreateDownloadTaskRequest":
+        if self.start_time and self.end_time:
+            if parse_timestamp_to_seconds(self.start_time) >= parse_timestamp_to_seconds(self.end_time):
+                raise ValueError("start_time must be strictly earlier than end_time.")
+        return self
 
     @field_validator("audio_bitrate", mode="before")
     @classmethod
@@ -241,6 +294,9 @@ class TaskProgress(BaseModel):
     normalize_audio: bool = False
     remove_sponsors: bool = False
     split_chapters: bool = False
+    embed_chapters: bool = True
+    start_time: Optional[str] = None
+    end_time: Optional[str] = None
     folder_template: FolderOrganizationTemplate = FolderOrganizationTemplate.FLAT
     rate_limit_kbps: Optional[int] = None
     created_at: float
@@ -322,6 +378,18 @@ class BatchCreateTasksRequest(BaseModel):
         default=False,
         description="Split multi-chapter videos into separate numbered tracks inside a subfolder",
     )
+    embed_chapters: bool = Field(
+        default=True,
+        description="Embed chapter markers into media file metadata when not splitting",
+    )
+    start_time: Optional[str] = Field(
+        default=None,
+        description="Optional section trim start time in HH:MM:SS or MM:SS format",
+    )
+    end_time: Optional[str] = Field(
+        default=None,
+        description="Optional section trim end time in HH:MM:SS or MM:SS format",
+    )
     folder_template: FolderOrganizationTemplate = Field(
         default=FolderOrganizationTemplate.FLAT,
         description="Subfolder organization template (flat, by_uploader, by_date)",
@@ -331,6 +399,20 @@ class BatchCreateTasksRequest(BaseModel):
         ge=0,
         description="Bandwidth download limit in KB/s (None for unlimited)",
     )
+
+    @field_validator("start_time", "end_time", mode="before")
+    @classmethod
+    def check_timestamp_format(cls, v: Any) -> Optional[str]:
+        if v is None:
+            return None
+        return validate_optional_timestamp(str(v))
+
+    @model_validator(mode="after")
+    def validate_time_range(self) -> "BatchCreateTasksRequest":
+        if self.start_time and self.end_time:
+            if parse_timestamp_to_seconds(self.start_time) >= parse_timestamp_to_seconds(self.end_time):
+                raise ValueError("start_time must be strictly earlier than end_time.")
+        return self
 
 
 class BandwidthLimitRequest(BaseModel):

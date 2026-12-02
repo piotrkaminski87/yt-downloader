@@ -96,7 +96,13 @@
     "normalizeAudio": "Normalize (EBU R128)",
     "normalizeHint": "Normalization is only available in MP3 mode",
     "removeSponsors": "Strip Sponsors (SponsorBlock)",
-    "splitChapters": "Split Chapters to Tracks",
+    "splitChapters": "Split into chapters (separate files)",
+    "trimAndChaptersTitle": "Trim & Chapters Options",
+    "startTimePlaceholder": "From (e.g. 01:15)",
+    "endTimePlaceholder": "To (e.g. 03:40)",
+    "clearTimeRange": "Clear range",
+    "invalidTimeFormat": "Invalid time format (expected MM:SS or HH:MM:SS)",
+    "splitDisabledHint": "Disabled while custom From/To trim range is active",
     "freeMb": "{{mb}} MB Free",
     "freeGb": "{{gb}} GB Free Space",
     "engineFootnote": "Direct yt-dlp API • Local FFmpeg Conversion"
@@ -136,7 +142,8 @@
     "cancel": "Cancel download",
     "remove": "Remove from view",
     "ready": "Ready in download folder",
-    "sourceUrl": "Source URL"
+    "sourceUrl": "Source URL",
+    "splitChaptersBadge": "Chapters"
   },
   "settings": {
     "title": "Application Settings",

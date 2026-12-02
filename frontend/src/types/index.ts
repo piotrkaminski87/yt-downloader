@@ -39,6 +39,9 @@ export interface TaskProgress {
   destinationPath?: string | null;
   target_dir?: string | null;
   split_chapters?: boolean;
+  embed_chapters?: boolean;
+  start_time?: string | null;
+  end_time?: string | null;
   folder_template?: FolderOrganizationTemplate;
   rate_limit_kbps?: number | null;
   created_at: number;
@@ -79,6 +82,9 @@ export interface BatchCreateTasksRequest {
   normalize_audio?: boolean;
   remove_sponsors?: boolean;
   split_chapters?: boolean;
+  embed_chapters?: boolean;
+  start_time?: string | null;
+  end_time?: string | null;
   folder_template?: FolderOrganizationTemplate;
   rate_limit_kbps?: number | null;
 }

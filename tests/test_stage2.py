@@ -144,10 +144,15 @@ class TestDownloadManagerPipeline:
         assert opts["windowsfilenames"] is True
         assert opts["noplaylist"] is True
         assert opts["format"] == "bestaudio/best"
-        assert len(opts["postprocessors"]) == 1
+        assert len(opts["postprocessors"]) == 2
         assert opts["postprocessors"][0]["key"] == "FFmpegExtractAudio"
         assert opts["postprocessors"][0]["preferredcodec"] == "mp3"
         assert opts["postprocessors"][0]["preferredquality"] == "192"
+        assert opts["postprocessors"][1] == {
+            "key": "FFmpegMetadata",
+            "add_metadata": False,
+            "add_chapters": True,
+        }
         assert opts["postprocessor_args"]["ExtractAudio"] == ["-codec:a", "libmp3lame"]
         mgr.shutdown()
 

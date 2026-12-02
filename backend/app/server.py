@@ -901,6 +901,9 @@ def create_app(
                     normalize_audio=payload.normalize_audio,
                     remove_sponsors=payload.remove_sponsors,
                     split_chapters=payload.split_chapters,
+                    embed_chapters=payload.embed_chapters,
+                    start_time=payload.start_time,
+                    end_time=payload.end_time,
                     folder_template=payload.folder_template,
                     rate_limit_kbps=payload.rate_limit_kbps,
                 )

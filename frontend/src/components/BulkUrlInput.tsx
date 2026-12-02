@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useTranslation } from '../hooks/useTranslation';
-import { UrlInputBar } from './UrlInputBar';
+import { UrlInputBar, isValidTimeInput } from './UrlInputBar';
 import {
   AudioBitrate,
   DiskSpaceResponse,
@@ -43,6 +43,9 @@ interface BulkUrlInputProps {
       normalize_audio?: boolean;
       remove_sponsors?: boolean;
       split_chapters?: boolean;
+      embed_chapters?: boolean;
+      start_time?: string | null;
+      end_time?: string | null;
       folder_template?: FolderOrganizationTemplate;
       rate_limit_kbps?: number | null;
     }
@@ -76,6 +79,8 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
   const [normalizeAudio, setNormalizeAudio] = useState<boolean>(false);
   const [removeSponsors, setRemoveSponsors] = useState<boolean>(false);
   const [splitChapters, setSplitChapters] = useState<boolean>(false);
+  const [startTime, setStartTime] = useState<string>('');
+  const [endTime, setEndTime] = useState<string>('');
   const [folderTemplate, setFolderTemplate] = useState<FolderOrganizationTemplate>('flat');
   const [bandwidthLimit, setBandwidthLimit] = useState<number | null>(null);
   const [postQueueAction, setPostQueueAction] = useState<string>('none');
@@ -306,16 +311,22 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
   /**
    * Submit download batch.
    */
+  const hasCustomTimeRange = Boolean(startTime.trim() || endTime.trim());
+  const isTimeRangeValid = isValidTimeInput(startTime) && isValidTimeInput(endTime);
+
   const executeDownload = async () => {
     const textToSubmit = inputText.trim();
-    if (!textToSubmit) return;
+    if (!textToSubmit || !isTimeRangeValid) return;
 
     const quality = mode === 'mp3' ? audioBitrate : videoQuality;
     await onDownloadAll(textToSubmit, mode, quality, outputFolder || undefined, {
       embed_metadata: embedMetadata,
       normalize_audio: normalizeAudio,
       remove_sponsors: removeSponsors,
-      split_chapters: splitChapters,
+      split_chapters: hasCustomTimeRange ? false : splitChapters,
+      embed_chapters: true,
+      start_time: startTime.trim() || null,
+      end_time: endTime.trim() || null,
       folder_template: folderTemplate,
       rate_limit_kbps: bandwidthLimit,
     });
@@ -324,11 +335,13 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
     setAlreadyDownloadedUrls([]);
     setStatusMessage(null);
     setDuplicateWarning(null);
+    setStartTime('');
+    setEndTime('');
   };
 
   const handleDownload = async () => {
     const textToSubmit = inputText.trim();
-    if (!textToSubmit) return;
+    if (!textToSubmit || !isTimeRangeValid) return;
 
     // Check duplicate if not already confirmed
     if (!duplicateWarning) {
@@ -507,8 +520,17 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
           </div>
         )}
 
-        {/* Quick URL Metadata Preview Card */}
-        <UrlInputBar url={inputText} onDownload={handleDownload} />
+        {/* Quick URL Metadata Preview & Trim/Chapter Controls */}
+        <UrlInputBar
+          url={inputText}
+          onDownload={handleDownload}
+          startTime={startTime}
+          endTime={endTime}
+          onStartTimeChange={setStartTime}
+          onEndTimeChange={setEndTime}
+          splitChapters={splitChapters}
+          onSplitChaptersChange={setSplitChapters}
+        />
       </div>
 
       {/* Primary Format & Quality Controls */}
@@ -742,12 +764,20 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
                 <span>{t('bulkInput.removeSponsors')}</span>
               </label>
 
-              <label className="flex items-center gap-2 cursor-pointer select-none hover:text-slate-900 dark:hover:text-white transition-colors">
+              <label
+                className={`flex items-center gap-2 select-none transition-colors ${
+                  hasCustomTimeRange
+                    ? 'opacity-40 cursor-not-allowed'
+                    : 'cursor-pointer hover:text-slate-900 dark:hover:text-white'
+                }`}
+                title={hasCustomTimeRange ? t('bulkInput.splitDisabledHint') : undefined}
+              >
                 <input
                   type="checkbox"
-                  checked={splitChapters}
+                  checked={hasCustomTimeRange ? false : splitChapters}
+                  disabled={hasCustomTimeRange}
                   onChange={(e) => setSplitChapters(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 dark:border-white/20 text-blue-600 focus:ring-0"
+                  className="w-4 h-4 rounded border-slate-300 dark:border-white/20 text-blue-600 focus:ring-0 disabled:opacity-40"
                 />
                 <span>{t('bulkInput.splitChapters')}</span>
               </label>
