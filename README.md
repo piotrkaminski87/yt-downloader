@@ -1,124 +1,169 @@
-# YouTube Downloader
+# YouTube Downloader (v1.1.0)
 
-**Author:** Piotr Kamiński  
-**Version:** 1.0.0.0  
-**License:** Proprietary / All rights reserved  
-**Copyright:** Copyright (C) 2026 Piotr Kamiński. All rights reserved.
+[![Version](https://img.shields.io/badge/version-1.1.0-blue.svg)](#dual-distribution-modes)
+[![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-0078D6.svg)](#prerequisites)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](#prerequisites)
+[![React](https://img.shields.io/badge/Frontend-React%20%2B%20Tailwind%20CSS-61DAFB.svg)](#system-architecture)
+[![Security](https://img.shields.io/badge/Security-OWASP%20ASVS%20%7C%20Authenticode-emerald.svg)](#security--compliance)
 
----
-
-## Overview
-
-**YouTube Downloader** is a modern, high-performance desktop application for downloading audio and video streams from YouTube and other supported platforms. Built with a responsive React/Vite frontend embedded inside a native Windows desktop shell powered by PyWebView and an asynchronous FastAPI backend, it provides a seamless user experience with enterprise-grade security standards.
+Windows 11 desktop application for high-speed video and audio extraction, time-range stream trimming, chapter splitting, and persistent SQLite download history.
 
 ---
 
 ## Key Features
 
-- **Multithreaded Concurrent Downloads**: High-speed parallel processing with per-worker thread pool isolation.
-- **Real-Time Progress Tracking**: WebSocket-driven per-file download indicators and master aggregated progress bars with speed (MB/s) and ETA calculations.
-- **Advanced Audio Conversion & MP3 Compression**: High-fidelity MP3 extraction supporting Constant Bitrate (CBR 128k–320k) and Variable Bitrate (VBR V0–V9) via bundled FFmpeg.
-- **Bulk URL Auto-Sanitization**: Multi-line batch URL input with automatic playlist expansion, de-duplication, tracking-parameter stripping, and validation.
-- **Direct Output Delivery**: Zero-subfolder downloads ensuring all output files are placed directly into the designated target directory without redundant nested folder structures.
-- **Native OS Folder Selection**: Embedded native Windows directory picker integration.
-- **Bilingual Internationalization (i18n)**: Instant runtime switching between Polish (Polski) and English (US).
-- **Responsive Theme Engine**: Fluid dark and light modes with hardware-accelerated transitions.
-- **Zero-Trust Settings Storage**: Windows Data Protection API (DPAPI) + AES-256-GCM encrypted persistence for application configuration.
+- **Media Extraction & Formats**:
+  - Downloads MP4 video (up to `best` / 4K / 1080p / 720p) and extracts compressed MP3 audio (320 / 192 / 128 kbps CBR and V0 / V2 VBR) with automated FFmpeg stream merging, optional EBU R128 loudness normalization, ID3/cover-art embedding, and SponsorBlock filtering.
+  - Uses multi-client extractor fallbacks (`android`, `ios`, `web`) with resilient retry policies to bypass YouTube HTTP 403 throttling.
+- **Time-Range Trimming & Chapter Splitting**:
+  - Partial stream downloads via `download_ranges` (`--download-sections` equivalent) using validated `HH:MM:SS` or `MM:SS` start/end cuts with keyframe-accurate slicing and non-overwriting section filenames.
+  - Automatic multi-file splitting via `FFmpegSplitChapters` (`--split-chapters`) or native chapter embedding via `FFmpegMetadata`.
+- **Persistent SQLite History & Duplicate Detection**:
+  - Full searchable download registry (`history.db`) tracking video ID, URL, title, format, quality, file path, file size, timestamp, and live disk existence checks (`file_exists`).
+  - Pre-download duplicate URL / video ID detection with inline confirmation banner (`Download Anyway` or `Show in Folder`).
+- **Windows 11 UX Integration**:
+  - Native PyWebView (Edge WebView2) desktop shell with dark/light theme, PL/EN localization, clipboard URL auto-detection, Windows toast notifications, system tray minimization, and `explorer /select` folder reveal.
+  - Compact queue cards with real-time WebSocket progress, bounded concurrency limits (1–5), pause/resume, post-queue power actions, tabbed settings, and persistent format defaults.
+- **Dual Distribution Modes**:
+  - `YouTubeDownloader-Portable.exe`: Self-contained executable storing configuration, SQLite history, and dynamic `yt-dlp` engine binaries locally in `./data/`.
+  - `YouTubeDownloader-Setup.exe`: Elevated Inno Setup installer (`PrivilegesRequired=admin`) integrating with `Program Files`, Start Menu shortcuts, optional Desktop shortcut, and Windows Add/Remove Programs (`%LOCALAPPDATA%\YouTubeDownloader` storage).
 
 ---
 
-## Security Architecture (OWASP ASVS v4.0.3 Level 2)
+## System Architecture
 
-This application adheres to the OWASP Application Security Verification Standard (ASVS) v4.0.3 Level 2 controls:
+```mermaid
+flowchart TD
+    subgraph UI["Frontend (React + Tailwind CSS)"]
+        A["WebView2 Native Window"] --> B["Queue & Trim Controls"]
+        A --> C["SQLite History & Search"]
+        A --> D["Tabbed Settings"]
+    end
 
-| Security Domain | Implementation Details |
-| :--- | :--- |
-| **Authentication & Tokens** | High-entropy loopback token (`X-App-Token`) validated via constant-time digest comparison (`secrets.compare_digest`) on every REST and WebSocket handshake. |
-| **WebSocket Hardening** | Strict origin validation (`http://127.0.0.1` or desktop loopback) preventing Cross-Site WebSocket Hijacking (CSWSH). Non-local origins are rejected with HTTP 403. |
-| **Data Protection at Rest** | Sensitive settings encrypted at rest using Windows DPAPI combined with AES-256-GCM. Non-exportable machine- and user-bound key isolation. |
-| **Input & Path Traversal Defense** | Strict filename sanitization stripping Windows reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1-9`, `LPT1-9`), control characters, directory traversals (`..`), and trailing periods/spaces. |
-| **Engine Self-Updater Integrity** | Automated runtime update checks verify SHA-256 binary digests before applying any `yt-dlp` updates. |
-| **Binary Hardening (PE)** | Compiled with Data Execution Prevention (DEP / NX-compatible) and Address Space Layout Randomization (ASLR / DynamicBase enabled). Digitally signed via Authenticode SHA-256. |
+    subgraph IPC["Local Loopback IPC (127.0.0.1)"]
+        E["REST API + X-App-Token"]
+        F["WebSocket Progress Stream"]
+    end
+
+    subgraph Core["Backend (Python / FastAPI / Uvicorn)"]
+        G["Download & Queue Manager"]
+        H["SQLite History Repository"]
+        I["Dynamic Engine Updater"]
+        J["Windows Shell & DPAPI Bridge"]
+    end
+
+    subgraph Binaries["Media & Storage Layer"]
+        K["yt-dlp Engine"]
+        L["FFmpeg / FFprobe"]
+        M[("history.db & settings.json")]
+    end
+
+    UI <--> IPC
+    IPC <--> Core
+    G --> K
+    G --> L
+    H <--> M
+    I -.->|"SHA-256 Verified Update"| K
+```
 
 ---
 
-## Tech Stack
+## Security & Compliance
 
-- **Desktop Shell**: [pywebview](https://pywebview.flowrl.com/) (Edge Chromium / WebView2 runtime)
-- **Backend**: Python 3.12, [FastAPI](https://fastapi.tiangolo.com/), [Uvicorn](https://www.uvicorn.org/), [yt-dlp](https://github.com/yt-dlp/yt-dlp)
-- **Frontend**: [React 19](https://react.dev/), [TypeScript](https://www.typescriptlang.org/), [Vite](https://vitejs.dev/), [Tailwind CSS](https://tailwindcss.com/), [Lucide React](https://lucide.dev/)
-- **Media Transcoding**: [FFmpeg](https://ffmpeg.org/) & [FFprobe](https://ffmpeg.org/ffprobe.html)
-- **Packaging**: [PyInstaller](https://pyinstaller.org/) with Windows PE metadata and Authenticode code-signing
+- **Loopback Isolation & Session Auth**: Strictly binds to `127.0.0.1` with ephemeral TCP port allocation, disables OpenAPI discovery endpoints in desktop mode, enforces strict CSP/CORS security headers, and requires a per-session cryptographic `X-App-Token` across REST and WebSocket handshakes.
+- **Encrypted Credential Storage**: Uses Windows DPAPI (`CryptProtectData`) and AES-256-GCM containers to protect sensitive configuration values (such as proxy credentials) and encrypted history backups at rest.
+- **SSRF & Path Traversal Defense**: Enforces strict HTTPS YouTube domain allowlisting for URL inputs and validates target output paths against allowlisted filesystem roots with sanitized filenames.
+- **Supply-Chain & Binary Integrity**: Verifies official `yt-dlp` GitHub release updates against published `SHA2-256SUMS` manifests before swapping binaries.
+- **Authenticode Signing & Checksums**: Distribution binaries (`YouTubeDownloader-Portable.exe` and `YouTubeDownloader-Setup.exe`) are signed with SHA-256 Authenticode, RFC 3161 timestamped, and accompanied by `.sha256` checksum manifests.
 
 ---
 
-## Getting Started
+## Project Structure
+
+```text
+yt-downloader/
+├── backend/                  # Python FastAPI desktop backend & PyWebView entrypoint
+│   ├── main.py               # Application launcher (server + native WebView2 + tray)
+│   └── app/                  # Core modules (downloader, history, updater, security, schemas, server)
+├── frontend/                 # React 19 + TypeScript + Vite + Tailwind CSS UI
+│   └── src/                  # Components, hooks, locales (en/pl), API client, types
+├── installer/                # Inno Setup installer definition (setup.iss)
+├── scripts/                  # Build, icon generation, and code-signing PowerShell automation
+├── assets/                   # Multi-resolution Windows .ico assets (app_icon.ico, setup_icon.ico)
+├── tests/                    # Hermetic unit & functional pytest test suites
+├── build_portable.spec       # PyInstaller spec for standalone Portable binary
+├── build_installer.spec      # PyInstaller spec for Setup base executable
+├── requirements.txt          # Python backend dependencies
+└── version_info.txt          # Windows PE version resource metadata
+```
+
+---
+
+## Development & Build Pipeline
 
 ### Prerequisites
 
-- Windows 10 / 11 (x64)
-- Python 3.12+ (64-bit)
-- Node.js 20+ & npm
+- **Python** 3.11+ (tested on 3.12)
+- **Node.js** 20+ and `npm`
+- **FFmpeg / FFprobe** binaries placed in `bin/` (or available on `PATH`)
+- **Inno Setup 6** (`ISCC.exe`) for building the Windows installer
+- **Windows SDK** (`signtool.exe`) or PowerShell `Set-AuthenticodeSignature` with a code-signing certificate
 
-### Development Mode
+### Running in Development
 
-1. **Install backend dependencies:**
-   ```powershell
-   pip install -r backend/requirements.txt
-   pip install pytest pytest-asyncio
-   ```
+Install dependencies:
 
-2. **Install frontend dependencies:**
-   ```powershell
-   cd frontend
-   npm install
-   cd ..
-   ```
+```powershell
+pip install -r requirements.txt
+cd frontend; npm install; cd ..
+```
 
-3. **Run development servers:**
-   - Terminal 1 (Frontend Vite dev server):
-     ```powershell
-     cd frontend
-     npm run dev
-     ```
-   - Terminal 2 (Backend with PyWebView desktop window):
-     ```powershell
-     python backend/main.py --dev --port 8000 --token devtoken123
-     ```
+Start the FastAPI backend and Vite dev server in separate terminals:
 
----
+```powershell
+# Terminal 1: Backend desktop runtime
+python -m backend.main
+```
 
-## Testing & Verification
+```powershell
+# Terminal 2: Frontend dev server (hot reload)
+cd frontend
+npm run dev
+```
 
-Run the comprehensive unit, functional, and security test suite:
+*Alternatively, run the ASGI API directly with `uvicorn` when testing REST/WebSocket endpoints independently.*
+
+### Running Automated Tests
 
 ```powershell
 pytest -v
 ```
 
-All 200+ test cases covering DPAPI encryption, folder pickers, download engines, input sanitization, WebSocket auth, and CORS must pass before release packaging.
+### Release Build Pipeline (Portable + Setup)
 
----
+1. **Clean previous build outputs and compile frontend**:
+   ```powershell
+   Remove-Item -Recurse -Force build, dist -ErrorAction SilentlyContinue
+   cd frontend; npm run build; cd ..
+   ```
+2. **Verify test suite**:
+   ```powershell
+   pytest -v
+   ```
+3. **Compile and sign Target 1 — Portable executable**:
+   ```powershell
+   pyinstaller --clean build_portable.spec
+   signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "YouTube Downloader Portable" dist/YouTubeDownloader-Portable.exe
+   signtool verify /pa /v dist/YouTubeDownloader-Portable.exe
+   Get-FileHash dist/YouTubeDownloader-Portable.exe -Algorithm SHA256 | Out-File dist/YouTubeDownloader-Portable.exe.sha256
+   ```
+4. **Compile and sign Target 2 — Windows Installer**:
+   ```powershell
+   pyinstaller --clean build_installer.spec
+   & "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe" installer/setup.iss
+   signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "YouTube Downloader Setup" dist/YouTubeDownloader-Setup.exe
+   signtool verify /pa /v dist/YouTubeDownloader-Setup.exe
+   Get-FileHash dist/YouTubeDownloader-Setup.exe -Algorithm SHA256 | Out-File dist/YouTubeDownloader-Setup.exe.sha256
+   ```
 
-## Production Build & Code Signing
-
-Run the automated build and Authenticode signing pipeline:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/build_and_sign.ps1
-```
-
-The script performs:
-1. Compiles production frontend bundle via Vite (`frontend/dist/`).
-2. Runs the complete test suite (`pytest -v`).
-3. Packages a standalone executable `dist/YouTubeDownloader.exe` via PyInstaller with embedded version metadata.
-4. Digitally signs the binary with SHA-256 Authenticode (using a code-signing certificate for **Piotr Kamiński**).
-5. Computes and saves the SHA-256 digest in `dist/YouTubeDownloader.exe.sha256`.
-
----
-
-## Author & Copyright
-
-**Piotr Kamiński**  
-Copyright &copy; 2026 Piotr Kamiński. All rights reserved.
-
+*Or execute the unified automation script:* `powershell -ExecutionPolicy Bypass -File scripts/build_all.ps1`.
