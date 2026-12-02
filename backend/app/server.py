@@ -58,6 +58,7 @@ from backend.app.schemas import (
     TaskProgress,
     PowerActionRequest,
     PowerActionResponse,
+    CheckDuplicateRequest,
     UpdateAppSettingsRequest,
     VideoQuality,
 )
@@ -431,7 +432,8 @@ def create_app(
             except Exception as err:
                 logger.debug("Background startup update check note: %s", err)
 
-        asyncio.create_task(background_update_check())
+        if not os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("DISABLE_STARTUP_UPDATE_CHECK"):
+            asyncio.create_task(background_update_check())
 
         # Synchronize queue manager concurrency and post-queue action from settings
         try:
@@ -1147,19 +1149,41 @@ def create_app(
 
     @app.get("/api/history")
     @app.get("/api/v1/history")
-    async def get_download_history(limit: int = 100, offset: int = 0) -> Dict[str, Any]:
-        """Fetch historical completed downloads."""
+    async def get_download_history(
+        search: Optional[str] = "",
+        limit: int = 100,
+        offset: int = 0,
+    ) -> Dict[str, Any]:
+        """Fetch historical completed downloads with live file_exists status."""
         from backend.app.history import history_manager
-        records = history_manager.get_history(limit=limit, offset=offset)
+        if search:
+            records = history_manager.list_history(search=search, limit=limit)
+        else:
+            records = history_manager.list_history(limit=limit)
         return {"records": records, "count": len(records)}
+
+    @app.post("/api/history/check-duplicate")
+    @app.post("/api/v1/history/check-duplicate")
+    async def check_duplicate_history(payload: CheckDuplicateRequest) -> Dict[str, Any]:
+        """Check if URL or video ID was previously downloaded and return file existence."""
+        from backend.app.history import history_manager
+        return history_manager.check_duplicate(payload.url)
+
+    @app.delete("/api/history/{record_id}")
+    @app.delete("/api/v1/history/{record_id}")
+    async def delete_history_record(record_id: str) -> Dict[str, Any]:
+        """Remove a single history record without deleting physical media files."""
+        from backend.app.history import history_manager
+        deleted = history_manager.delete_record(record_id)
+        return {"deleted": deleted, "success": deleted, "id": record_id, "status": "ok"}
 
     @app.delete("/api/history")
     @app.delete("/api/v1/history")
     async def clear_download_history() -> Dict[str, Any]:
-        """Purge all download history records."""
+        """Purge all download history records without deleting physical media files."""
         from backend.app.history import history_manager
         history_manager.clear_history()
-        return {"cleared": True, "status": "ok"}
+        return {"cleared": True, "success": True, "status": "ok"}
 
     @app.post("/api/history/backup")
     @app.post("/api/v1/history/backup")

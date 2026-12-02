@@ -585,4 +585,31 @@ class PowerActionResponse(BaseModel):
     status: str = "ok"
 
 
+class CheckDuplicateRequest(BaseModel):
+    """Payload to check for duplicate YouTube downloads."""
+    url: str = Field(..., description="YouTube URL or 11-char video ID to check against download history")
+
+
+class HistoryRecordItem(BaseModel):
+    """Single history record entry."""
+    id: int
+    video_id: str
+    url: Optional[str] = None
+    title: Optional[str] = None
+    format: Optional[str] = None
+    quality: Optional[str] = None
+    file_path: Optional[str] = None
+    file_size: Optional[int] = None
+    downloaded_at: Optional[str] = None
+    file_exists: bool = False
+
+
+class CheckDuplicateResponse(BaseModel):
+    """Result of checking a URL/ID against history database."""
+    is_duplicate: bool
+    video_id: Optional[str] = None
+    existing: Optional[HistoryRecordItem] = None
+
+
+
 

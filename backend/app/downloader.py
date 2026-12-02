@@ -641,11 +641,18 @@ class TaskManager(QueueManager):
                             fin_task = self._tasks.get(task_id)
                             out_path = (fin_task.output_path if fin_task else None) or str(output_dir)
                             title_val = fin_task.title if fin_task else None
-                        history_manager.record_download(
+                        quality_val = (
+                            request.audio_bitrate.value
+                            if request.mode.value == "mp3"
+                            else request.video_quality.value
+                        )
+                        history_manager.add_record(
                             video_id=vid,
-                            mode=request.mode.value,
-                            file_path=out_path,
+                            url=request.url,
                             title=title_val,
+                            format=request.mode.value,
+                            quality=quality_val,
+                            file_path=out_path,
                         )
                 except Exception as hist_err:
                     logger.debug("Failed recording task in download history: %s", hist_err)
