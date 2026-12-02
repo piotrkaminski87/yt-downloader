@@ -25,15 +25,19 @@ websockets==15.0.1
 # HTTP Client for Testing & Internal Network Calls
 httpx==0.28.1
 
+# System & Image Utilities
+psutil==7.2.2
+pillow==12.1.1
+
 # Automated Testing Framework
 pytest==8.3.5
 pytest-asyncio==0.25.3
 
 # Windows Native Desktop Integration & Cryptography (DPAPI & AES-256-GCM)
-pywin32==312
-comtypes==1.4.17
+pywin32==312; sys_platform == "win32"
+comtypes==1.4.17; sys_platform == "win32"
 cryptography==50.0.2
 pystray==0.19.5
-windows-toasts==1.3.1
+windows-toasts==1.3.1; sys_platform == "win32"
 
 
