@@ -55,21 +55,29 @@ class KeyManagementError(CryptoStoreError):
 
 def get_default_master_key_path() -> Path:
     """Resolve OS-appropriate persistent path for DPAPI-wrapped master key."""
-    env_override = os.environ.get("YT_DOWNLOADER_MASTER_KEY_PATH")
+    env_override = os.environ.get("YT_DOWNLOADER_MASTER_KEY_PATH") or os.environ.get("YT_DOWNLOADER_KEY_PATH")
     if env_override:
         return Path(env_override).resolve()
 
-    if sys.platform == "win32":
-        local_app_data = os.environ.get("LOCALAPPDATA")
-        base = (
-            Path(local_app_data)
-            if local_app_data
-            else Path.home() / "AppData" / "Local"
-        )
+    if getattr(sys, "frozen", False):
+        if sys.platform == "win32":
+            local_app_data = os.environ.get("LOCALAPPDATA")
+            base = (
+                Path(local_app_data)
+                if local_app_data
+                else Path.home() / "AppData" / "Local"
+            )
+        else:
+            base = Path.home() / ".config"
+        app_dir = base / "YTDownloader"
     else:
-        base = Path.home() / ".config"
+        from backend.app.paths import get_bundle_dir
+        app_dir = get_bundle_dir() / "data"
 
-    app_dir = base / "YTDownloader"
+    try:
+        app_dir.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
     return app_dir / "master.key"
 
 

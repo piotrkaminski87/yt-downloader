@@ -59,6 +59,7 @@ bin/*.dylib
 htmlcov/
 .nox/
 .tox/
+tests/.test_env_data/
 
 # ==============================================================================
 # Frontend & Node.js Dependencies

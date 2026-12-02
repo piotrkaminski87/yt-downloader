@@ -26,6 +26,63 @@ def is_frozen() -> bool:
     return getattr(sys, "frozen", False)
 
 
+def is_portable_mode() -> bool:
+    """Check if the application is running in standalone portable mode."""
+    env_override = os.environ.get("YT_DOWNLOADER_PORTABLE")
+    if env_override is not None:
+        return env_override.strip().lower() in ("1", "true", "yes")
+
+    if is_frozen():
+        exe_path = Path(sys.executable).resolve()
+        exe_dir = exe_path.parent
+        if "portable" in exe_path.name.lower():
+            return True
+        if (exe_dir / "portable.dat").exists() or (exe_dir / "data").is_dir():
+            return True
+    return False
+
+
+def get_data_dir() -> Path:
+    """Resolve persistent application data directory.
+
+    In portable mode: returns <exe_dir>/data.
+    In installed mode (when frozen): returns %LOCALAPPDATA%/YouTubeDownloader.
+    In development / test mode: returns <project_root>/data.
+    """
+    env_override = os.environ.get("YT_DOWNLOADER_DATA_DIR")
+    if env_override:
+        path = Path(env_override).resolve()
+    elif is_portable_mode():
+        if is_frozen():
+            exe_dir = Path(sys.executable).resolve().parent
+        else:
+            exe_dir = get_bundle_dir()
+        path = exe_dir / "data"
+    elif is_frozen():
+        if sys.platform == "win32":
+            local_app_data = os.environ.get("LOCALAPPDATA")
+            base = Path(local_app_data) if local_app_data else Path.home() / "AppData" / "Local"
+            path = base / "YouTubeDownloader"
+        else:
+            path = Path.home() / ".local" / "share" / "YouTubeDownloader"
+    else:
+        path = get_bundle_dir() / "data"
+
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+    except OSError as err:
+        logger.debug("Could not create data directory %s: %s", path, err)
+    return path
+
+
+def get_history_db_path() -> Path:
+    """Resolve the SQLite history database path."""
+    env_override = os.environ.get("YT_DOWNLOADER_HISTORY_PATH")
+    if env_override:
+        return Path(env_override).resolve()
+    return get_data_dir() / "history.db"
+
+
 def get_ffmpeg_dir() -> str:
     """Resolve directory containing FFmpeg and FFprobe binaries for yt-dlp.
 

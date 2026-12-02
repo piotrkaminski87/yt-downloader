@@ -76,17 +76,25 @@ def get_default_settings_file_path() -> Path:
     if env_override:
         return Path(env_override).resolve()
 
-    if sys.platform == "win32":
-        local_app_data = os.environ.get("LOCALAPPDATA")
-        base = (
-            Path(local_app_data)
-            if local_app_data
-            else Path.home() / "AppData" / "Local"
-        )
+    if getattr(sys, "frozen", False):
+        if sys.platform == "win32":
+            local_app_data = os.environ.get("LOCALAPPDATA")
+            base = (
+                Path(local_app_data)
+                if local_app_data
+                else Path.home() / "AppData" / "Local"
+            )
+        else:
+            base = Path.home() / ".config"
+        app_dir = base / "YTDownloader"
     else:
-        base = Path.home() / ".config"
+        from backend.app.paths import get_bundle_dir
+        app_dir = get_bundle_dir() / "data"
 
-    app_dir = base / "YTDownloader"
+    try:
+        app_dir.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
     return app_dir / "settings.json"
 
 

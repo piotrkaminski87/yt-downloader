@@ -57,18 +57,25 @@ class UpdateRunResult(BaseModel):
 
 
 def get_default_updater_bin_dir() -> Path:
-    """Resolve destination directory for the yt-dlp binary (%LOCALAPPDATA%\\YouTubeDownloader\\bin)."""
+    """Resolve destination directory for the yt-dlp binary."""
     env_override = os.environ.get("YT_DOWNLOADER_BIN_DIR")
     if env_override:
         path = Path(env_override).resolve()
-    elif sys.platform == "win32":
-        local_app_data = os.environ.get("LOCALAPPDATA")
-        base = Path(local_app_data) if local_app_data else Path.home() / "AppData" / "Local"
-        path = base / "YouTubeDownloader" / "bin"
+    elif getattr(sys, "frozen", False):
+        if sys.platform == "win32":
+            local_app_data = os.environ.get("LOCALAPPDATA")
+            base = Path(local_app_data) if local_app_data else Path.home() / "AppData" / "Local"
+            path = base / "YouTubeDownloader" / "bin"
+        else:
+            path = Path.home() / ".local" / "share" / "YouTubeDownloader" / "bin"
     else:
-        path = Path.home() / ".local" / "share" / "YouTubeDownloader" / "bin"
+        from backend.app.paths import get_bundle_dir
+        path = get_bundle_dir() / "bin"
 
-    path.mkdir(parents=True, exist_ok=True)
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
     return path
 
 
