@@ -17,6 +17,8 @@ import {
   ArrowRight,
   SlidersHorizontal,
   Power,
+  AlertTriangle,
+  X,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useTranslation } from '../hooks/useTranslation';
@@ -27,6 +29,7 @@ import {
   DownloadMode,
   FolderOrganizationTemplate,
   VideoQuality,
+  HistoryRecord,
 } from '../types';
 
 interface BulkUrlInputProps {
@@ -77,6 +80,7 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
   const [bandwidthLimit, setBandwidthLimit] = useState<number | null>(null);
   const [postQueueAction, setPostQueueAction] = useState<string>('none');
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
+  const [duplicateWarning, setDuplicateWarning] = useState<HistoryRecord | null>(null);
 
   // Disk Space Guard
   const [diskSpace, setDiskSpace] = useState<DiskSpaceResponse | null>(null);
@@ -302,7 +306,7 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
   /**
    * Submit download batch.
    */
-  const handleDownload = async () => {
+  const executeDownload = async () => {
     const textToSubmit = inputText.trim();
     if (!textToSubmit) return;
 
@@ -319,6 +323,30 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
     setCleanedUrls([]);
     setAlreadyDownloadedUrls([]);
     setStatusMessage(null);
+    setDuplicateWarning(null);
+  };
+
+  const handleDownload = async () => {
+    const textToSubmit = inputText.trim();
+    if (!textToSubmit) return;
+
+    // Check duplicate if not already confirmed
+    if (!duplicateWarning) {
+      try {
+        const match = textToSubmit.match(/https?:\/\/[^\s]+/);
+        if (match) {
+          const checkRes = await api.checkDuplicate(match[0]);
+          if (checkRes.is_duplicate && checkRes.existing) {
+            setDuplicateWarning(checkRes.existing);
+            return;
+          }
+        }
+      } catch (err) {
+        console.debug('Duplicate check note:', err);
+      }
+    }
+
+    await executeDownload();
   };
 
   const hasValidUrls = cleanedUrls.length > 0 || inputText.trim().length > 0;
@@ -437,6 +465,47 @@ export const BulkUrlInput: React.FC<BulkUrlInputProps> = ({
             </button>
           )}
         </div>
+
+        {/* Duplicate URL Confirmation Banner */}
+        {duplicateWarning && (
+          <div className="p-3 sm:p-3.5 rounded-2xl border border-amber-500/40 bg-amber-500/10 dark:bg-amber-950/30 backdrop-blur-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-amber-900 dark:text-amber-200 animate-in fade-in slide-in-from-top-2 duration-200">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <div className="text-xs min-w-0">
+                <p className="font-semibold">{t('duplicate.warningTitle')}</p>
+                <p className="text-amber-800/80 dark:text-amber-300/80 truncate max-w-md">
+                  {duplicateWarning.title || duplicateWarning.url} • {duplicateWarning.downloaded_at} ({duplicateWarning.format.toUpperCase()})
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+              {duplicateWarning.file_path && duplicateWarning.file_exists && (
+                <button
+                  type="button"
+                  onClick={() => api.openFolder(duplicateWarning.file_path, true)}
+                  className="px-2.5 py-1 text-xs font-medium rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-900 dark:text-amber-100 transition-colors"
+                >
+                  {t('duplicate.showExisting')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={executeDownload}
+                className="px-3 py-1 text-xs font-semibold rounded-lg bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition-colors"
+              >
+                {t('duplicate.downloadAnyway')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDuplicateWarning(null)}
+                className="p-1 text-amber-700 hover:text-amber-900 dark:text-amber-400 dark:hover:text-amber-200 rounded-lg"
+                title={t('duplicate.dismiss')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Quick URL Metadata Preview Card */}
         <UrlInputBar url={inputText} onDownload={handleDownload} />

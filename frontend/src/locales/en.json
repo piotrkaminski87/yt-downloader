@@ -185,6 +185,31 @@
     "insert": "Insert Link",
     "dismiss": "Dismiss"
   },
+  "history": {
+    "title": "Download History",
+    "searchPlaceholder": "Search history (title, link)...",
+    "emptyTitle": "No history records",
+    "emptyDescription": "Downloaded items will appear here after completion.",
+    "clearHistory": "Clear All History",
+    "clearConfirm": "Are you sure you want to clear all download history? Files on disk will not be deleted.",
+    "showInFolder": "Show in Folder",
+    "fileMovedOrDeleted": "File was moved or deleted from disk",
+    "downloadAgain": "Download Again",
+    "deleteFromHistory": "Remove from History",
+    "totalRecords": "Total records: {{count}}",
+    "navQueue": "Queue",
+    "navHistory": "History",
+    "date": "Downloaded",
+    "size": "Size",
+    "format": "Format"
+  },
+  "duplicate": {
+    "warningTitle": "Video already downloaded",
+    "warningText": "Found in history: {{title}} (downloaded {{date}}, format {{format}}). Download again?",
+    "downloadAnyway": "Download Anyway",
+    "showExisting": "Show in Folder",
+    "dismiss": "Dismiss"
+  },
   "footer": {
     "techStack": "YouTube Downloader • Python 3.12 + FastAPI + yt-dlp + React 19 + PyWebView"
   }

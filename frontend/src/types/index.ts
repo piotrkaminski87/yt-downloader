@@ -202,3 +202,26 @@ export interface EngineStatusResponse {
   published_at?: string | null;
 }
 
+export interface HistoryRecord {
+  id: number;
+  video_id: string;
+  url: string;
+  title: string;
+  format: string;
+  quality: string;
+  file_path: string;
+  file_size: number;
+  downloaded_at: string;
+  file_exists: boolean;
+}
+
+export interface CheckDuplicateResponse {
+  is_duplicate: boolean;
+  existing: HistoryRecord | null;
+}
+
+export interface HistoryListResponse {
+  records: HistoryRecord[];
+  count: number;
+}
+

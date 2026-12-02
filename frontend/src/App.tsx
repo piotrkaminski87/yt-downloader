@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Inbox, Layers, Sparkles, X } from 'lucide-react';
+import { Clock, Inbox, Layers, Sparkles, X } from 'lucide-react';
 import { BulkUrlInput } from './components/BulkUrlInput';
 import { DownloadItemCard } from './components/DownloadItemCard';
 import { Header } from './components/Header';
+import { HistoryList } from './components/HistoryList';
 import { MasterProgressBar } from './components/MasterProgressBar';
 import { SettingsModal } from './components/SettingsModal';
 import { useDownloadManager } from './hooks/useDownloadManager';
@@ -30,6 +31,7 @@ export const App: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [insertedUrl, setInsertedUrl] = useState<string | null>(null);
   const [isClipboardMonitorEnabled, setIsClipboardMonitorEnabled] = useState<boolean>(true);
+  const [activeTab, setActiveTab] = useState<'queue' | 'history'>('queue');
 
   React.useEffect(() => {
     api
@@ -141,15 +143,37 @@ export const App: React.FC = () => {
           </section>
         )}
 
-        {/* Tasks Queue Stream */}
+        {/* Tasks Queue & History Stream */}
         <section className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2 tracking-tight">
-              <Layers className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              <span>{t('queue.title')} ({tasks.length})</span>
-            </h3>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-1.5 p-1 bg-slate-200/60 dark:bg-slate-800/60 rounded-2xl w-fit">
+              <button
+                type="button"
+                onClick={() => setActiveTab('queue')}
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all duration-200 ${
+                  activeTab === 'queue'
+                    ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>{t('history.navQueue')} ({tasks.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('history')}
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all duration-200 ${
+                  activeTab === 'history'
+                    ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>{t('history.navHistory')}</span>
+              </button>
+            </div>
 
-            {tasks.length > 0 && (
+            {activeTab === 'queue' && tasks.length > 0 && (
               <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-mono">
                 <span className="text-emerald-600 dark:text-emerald-400">
                   {t('queue.completedCount', { count: globalProgress.completed_files })}
@@ -166,32 +190,41 @@ export const App: React.FC = () => {
             )}
           </div>
 
-          {tasks.length === 0 ? (
-            <div className="glass-panel-subtle rounded-3xl p-12 text-center border border-slate-200 dark:border-white/[0.06] relative overflow-hidden">
-              <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] text-slate-400 flex items-center justify-center mx-auto mb-3 shadow-inner">
-                <Inbox className="w-6 h-6 text-blue-600 dark:text-blue-400" />
+          {activeTab === 'queue' ? (
+            tasks.length === 0 ? (
+              <div className="glass-panel-subtle rounded-3xl p-12 text-center border border-slate-200 dark:border-white/[0.06] relative overflow-hidden">
+                <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] text-slate-400 flex items-center justify-center mx-auto mb-3 shadow-inner">
+                  <Inbox className="w-6 h-6 text-blue-600 dark:text-blue-400" />
+                </div>
+                <h4 className="text-sm font-medium text-slate-800 dark:text-slate-200">
+                  {t('queue.emptyTitle')}
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
+                  {t('queue.emptyDescription')}
+                </p>
               </div>
-              <h4 className="text-sm font-medium text-slate-800 dark:text-slate-200">
-                {t('queue.emptyTitle')}
-              </h4>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
-                {t('queue.emptyDescription')}
-              </p>
-            </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3">
+                {tasks.map((task) => (
+                  <DownloadItemCard
+                    key={task.task_id}
+                    task={task}
+                    onCancel={cancelTask}
+                    onRetry={retryTask}
+                    onRemove={removeTaskFromView}
+                    onPause={pauseTask}
+                    onResume={resumeTask}
+                  />
+                ))}
+              </div>
+            )
           ) : (
-            <div className="grid grid-cols-1 gap-3">
-              {tasks.map((task) => (
-                <DownloadItemCard
-                  key={task.task_id}
-                  task={task}
-                  onCancel={cancelTask}
-                  onRetry={retryTask}
-                  onRemove={removeTaskFromView}
-                  onPause={pauseTask}
-                  onResume={resumeTask}
-                />
-              ))}
-            </div>
+            <HistoryList
+              onDownloadAgain={(url) => {
+                setInsertedUrl(url);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
           )}
         </section>
       </main>

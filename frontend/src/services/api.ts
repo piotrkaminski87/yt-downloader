@@ -14,6 +14,8 @@ import {
   UpdateAppSettingsRequest,
   UpdateCheckResult,
   UpdateRunResult,
+  CheckDuplicateResponse,
+  HistoryListResponse,
 } from '../types';
 
 declare global {
@@ -379,22 +381,6 @@ export const api = {
   },
 
   /**
-   * Fetch historical completed downloads registry.
-   */
-  async getHistory(limit: number = 100, offset: number = 0): Promise<{ records: any[]; count: number }> {
-    return request<{ records: any[]; count: number }>(`/api/history?limit=${limit}&offset=${offset}`);
-  },
-
-  /**
-   * Purge download history records.
-   */
-  async clearHistory(): Promise<{ cleared: boolean; status: string }> {
-    return request<{ cleared: boolean; status: string }>('/api/history', {
-      method: 'DELETE',
-    });
-  },
-
-  /**
    * Fetch active application settings (optionally mask sensitive credentials).
    */
   async getSettings(maskSensitive: boolean = false): Promise<AppSettings> {
@@ -478,6 +464,46 @@ export const api = {
   async updateEngine(): Promise<UpdateRunResult> {
     return request<UpdateRunResult>('/api/engine/update', {
       method: 'POST',
+    });
+  },
+
+  /**
+   * Fetch download history.
+   */
+  async getHistory(search?: string, limit?: number, offset?: number): Promise<HistoryListResponse> {
+    const params = new URLSearchParams();
+    if (search) params.append('search', search);
+    if (limit !== undefined) params.append('limit', limit.toString());
+    if (offset !== undefined) params.append('offset', offset.toString());
+    const query = params.toString() ? `?${params.toString()}` : '';
+    return request<HistoryListResponse>(`/api/history${query}`);
+  },
+
+  /**
+   * Check if a URL or video ID was previously downloaded.
+   */
+  async checkDuplicate(url: string): Promise<CheckDuplicateResponse> {
+    return request<CheckDuplicateResponse>('/api/history/check-duplicate', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+    });
+  },
+
+  /**
+   * Delete a single record from download history.
+   */
+  async deleteHistory(id: number | string): Promise<{ success: boolean; deleted_id: number | string }> {
+    return request<{ success: boolean; deleted_id: number | string }>(`/api/history/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
+  /**
+   * Clear all download history.
+   */
+  async clearHistory(): Promise<{ success: boolean; message: string }> {
+    return request<{ success: boolean; message: string }>('/api/history', {
+      method: 'DELETE',
     });
   },
 };
