@@ -1,6 +1,6 @@
 ; Script generated for Inno Setup 6
 #define MyAppName "YouTube Downloader"
-#define MyAppVersion "1.0.2"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "Piotr Kamiński"
 #define MyAppExeName "YouTubeDownloader.exe"
 
